@@ -81,8 +81,8 @@ export default function AudioBand({
         <div>
           <h2 className="text-lg font-bold text-ocean-700">Audio · Sonos</h2>
           <p className="text-sm text-ocean-900/55">
-            Caps enforced on the node and in the API. Fixture layout until the
-            node Sonos agent is live.
+            <span className="font-semibold text-ocean-700">Sample data</span> —
+            caps enforced on the node and in the API once the Sonos agent syncs.
           </p>
         </div>
         <span

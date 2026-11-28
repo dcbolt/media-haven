@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hostIdentity, isHostAuthenticated } from "@/lib/host-auth";
+import { runHostDeviceActionRoute } from "@/lib/host-device-action-route";
 import {
-  handleHostDeviceAction,
-  parseDeviceActionBody,
-} from "@/lib/host-device-action";
+  hostDeviceFleetFromTvRows,
+  type HostDeviceFleetContext,
+} from "@/lib/host-device-action-context";
+import { listTvDevices } from "@/lib/tv";
 import {
-  writeHostDeviceActionAudit,
-  writeUnauthorizedDeviceActionAudit,
-} from "@/lib/host-device-action-audit";
-import { checkHostDeviceActionIpRateLimit } from "@/lib/host-device-action-rate-limit";
-import { deviceActionBodyTooLarge } from "@/lib/host-device-action-request";
-
-const NO_STORE = { "Cache-Control": "no-store" };
+  loadFleetNowPlayingContext,
+  summarizeNowPlaying,
+} from "@/lib/tv-now-playing";
+import { pickActiveCampaign } from "@/lib/campaigns";
 
 function clientIp(req: NextRequest): string {
   const fwd = req.headers.get("x-forwarded-for");
@@ -19,69 +18,78 @@ function clientIp(req: NextRequest): string {
   return req.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
-function jsonResponse(
-  status: number,
-  body: Record<string, unknown>
-): NextResponse {
-  return NextResponse.json(body, { status, headers: NO_STORE });
+async function loadFleetContext(): Promise<{
+  fleet: HostDeviceFleetContext;
+  nowPlayingByDevice: Awaited<
+    ReturnType<typeof buildNowPlayingMap>
+  >;
+}> {
+  const devices = await listTvDevices();
+  const fleet = hostDeviceFleetFromTvRows(devices);
+  const nowPlayingByDevice = await buildNowPlayingMap(devices);
+  return { fleet, nowPlayingByDevice };
+}
+
+async function buildNowPlayingMap(
+  devices: Awaited<ReturnType<typeof listTvDevices>>
+) {
+  const contentPropertyIds = [
+    ...new Set(
+      devices
+        .map((d) => d.joined_property_id || d.property_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ];
+  const { byProperty, takeover, campaigns } = await loadFleetNowPlayingContext(
+    contentPropertyIds
+  );
+  const nowPlayingByDevice = new Map();
+  for (const tv of devices) {
+    if (!tv.property_id) {
+      nowPlayingByDevice.set(
+        tv.id,
+        summarizeNowPlaying({
+          occupied: null,
+          settings: null,
+          takeover: null,
+        })
+      );
+      continue;
+    }
+    const contentPid = tv.joined_property_id || tv.property_id;
+    const pack = byProperty.get(contentPid);
+    nowPlayingByDevice.set(
+      tv.id,
+      summarizeNowPlaying({
+        occupied: tv.occupied,
+        settings: pack?.settings ?? null,
+        takeover,
+        campaign: pickActiveCampaign(campaigns, contentPid),
+      })
+    );
+  }
+  return nowPlayingByDevice;
 }
 
 export async function POST(req: NextRequest) {
   const ip = clientIp(req);
-
-  const ipRl = checkHostDeviceActionIpRateLimit(ip);
-  if (!ipRl.ok) {
-    return jsonResponse(429, { error: `rate_limit_${ipRl.reason}` });
-  }
-
   const rawBytes = new TextEncoder().encode(await req.text());
-  if (
-    deviceActionBodyTooLarge(req.headers.get("content-length"), rawBytes.length)
-  ) {
-    return jsonResponse(413, { error: "payload_too_large" });
-  }
-
-  let body: unknown = null;
-  if (rawBytes.length > 0) {
-    try {
-      body = JSON.parse(new TextDecoder().decode(rawBytes));
-    } catch {
-      body = null;
-    }
-  }
-
   const authed = await isHostAuthenticated();
-  if (!authed) {
-    await writeUnauthorizedDeviceActionAudit(ip);
-    return jsonResponse(401, { error: "unauthorized" });
-  }
+  const actor = authed ? await hostIdentity() : null;
+  const { fleet, nowPlayingByDevice } = await loadFleetContext();
 
-  const actor = (await hostIdentity()) ?? "host";
-  const result = await handleHostDeviceAction({
-    authenticated: true,
-    actor,
+  const result = await runHostDeviceActionRoute({
     ip,
-    body,
+    contentLength: req.headers.get("content-length"),
+    rawBytes,
+    authenticated: authed,
+    actor,
+    fleet,
+    nowPlayingByDevice,
   });
 
-  const parsed = body !== null ? parseDeviceActionBody(body) : null;
-  const actionBody =
-    parsed && !("error" in parsed) ? parsed : null;
-
-  await writeHostDeviceActionAudit(actor, ip, actionBody, result.auditResult);
-
-  if (result.status === 202) {
-    return jsonResponse(202, result.body);
-  }
-
-  const payload: Record<string, unknown> = { error: result.error };
-  if (result.status === 503) {
-    payload.dispatched = false;
-    payload.message =
-      "Nothing was dispatched — host node control is not enabled.";
-  }
-  if ("confirmLine" in result && result.confirmLine) {
-    payload.confirmLine = result.confirmLine;
-  }
-  return jsonResponse(result.status, payload);
+  return NextResponse.json(result.body, {
+    status: result.status,
+    headers: result.headers,
+  });
 }

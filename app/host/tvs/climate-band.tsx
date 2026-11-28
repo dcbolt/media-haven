@@ -49,7 +49,8 @@ export default function ClimateBand() {
       <header className="mb-3">
         <h2 className="text-lg font-bold text-ocean-700">Climate · ecobee</h2>
         <p className="text-sm text-ocean-900/55">
-          Read-only until HomeKit pairs from the Dunes node. Set guest ranges and
+          <span className="font-semibold text-ocean-700">Sample data</span> —
+          read-only until HomeKit pairs from the Dunes node. Set guest ranges and
           PIN on the thermostats first (on-device).
         </p>
       </header>
@@ -64,7 +65,12 @@ export default function ClimateBand() {
             className="rounded-2xl bg-white p-4 shadow-md ring-1 ring-black/5"
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-ocean-900">{t.name}</h3>
+              <h3 className="font-bold text-ocean-900">
+                {t.name}{" "}
+                <span className="text-[10px] font-semibold uppercase text-ocean-900/40">
+                  · Sample data
+                </span>
+              </h3>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                   t.online
@@ -89,7 +95,7 @@ export default function ClimateBand() {
             <div className="mt-2 h-1.5 rounded-full bg-gradient-to-r from-sky-300 via-amber-200 to-red-300" />
             {t.warn ? (
               <p className="mt-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                {t.warn}
+                Sample data · {t.warn}
               </p>
             ) : null}
             <div className="mt-3 flex flex-wrap gap-2">

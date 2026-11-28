@@ -27,12 +27,40 @@ import {
   hashAuditIp,
 } from "../lib/host-device-action-request.ts";
 import { checkHostDeviceActionIpRateLimit } from "../lib/host-device-action-rate-limit.ts";
+import {
+  hostDeviceFleetFromTvRows,
+} from "../lib/host-device-action-context.ts";
 
 let failed = 0;
 function check(name, pass) {
   console.log(`${pass ? "PASS" : "FAIL"}  ${name}`);
   if (!pass) failed = 1;
 }
+
+function tvRow(id, occupied = false) {
+  return {
+    id,
+    label: "Living",
+    pair_code: "ABCD",
+    property_id: "prop-1",
+    property_name: "Turtle",
+    claimed_at: new Date().toISOString(),
+    last_seen: new Date().toISOString(),
+    occupied,
+    guest_label: occupied ? "Guest" : null,
+    joined_name: null,
+    joined_property_id: null,
+  };
+}
+
+const fleet = hostDeviceFleetFromTvRows([tvRow("tv-1", true)]);
+fleet.sonosIds.add("sonos-living");
+const nowPlayingByDevice = new Map([
+  [
+    "tv-1",
+    { mode: "guest", headline: "Netflix", detail: null },
+  ],
+]);
 
 pinHostNodeControlForTests(false);
 resetHostDeviceActionRateLimits();
@@ -42,27 +70,70 @@ const baseSonosBody = {
   deviceId: "sonos-living",
   action: "set_volume",
   params: { volume: 55 },
-  sonosZone: "indoor",
+};
+
+const handlerBase = {
+  ip: "1.2.3.4",
+  fleet,
+  nowPlayingByDevice,
 };
 
 // Auth
 {
   const r = await handleHostDeviceAction({
+    ...handlerBase,
     authenticated: false,
     actor: null,
-    ip: "1.2.3.4",
     body: baseSonosBody,
   });
   check("unauthenticated → 401", r.status === 401);
 }
 
+// Unknown action (allowlist)
+{
+  const r = await handleHostDeviceAction({
+    ...handlerBase,
+    authenticated: true,
+    actor: "devin@example.com",
+    body: {
+      deviceKind: "tv",
+      deviceId: "tv-1",
+      action: "format_disk",
+    },
+    nodeControlEnabled: true,
+  });
+  check(
+    "unknown action → 400 rejected_unknown_action",
+    r.status === 400 &&
+      r.auditResult === "rejected_unknown_action" &&
+      r.error === "unknown_action"
+  );
+}
+
+// Sonos fail-closed without fleet id
+{
+  const emptySonosFleet = hostDeviceFleetFromTvRows([tvRow("tv-1")]);
+  const r = await handleHostDeviceAction({
+    ...handlerBase,
+    fleet: emptySonosFleet,
+    authenticated: true,
+    actor: "host@test",
+    body: baseSonosBody,
+    nodeControlEnabled: true,
+  });
+  check(
+    "sonos not in fleet → 404",
+    r.status === 404 && r.auditResult === "rejected_device_not_in_fleet"
+  );
+}
+
 // Flag off → 503
 {
   const r = await handleHostDeviceAction({
+    ...handlerBase,
     authenticated: true,
     actor: "devin@example.com",
-    ip: "1.2.3.4",
-    body: baseSonosBody,
+    body: { ...baseSonosBody, params: { volume: 20 } },
     nodeControlEnabled: false,
   });
   check(
@@ -81,9 +152,9 @@ const baseSonosBody = {
     !vol.ok && vol.cap === SONOS_QUIET_MAX_VOLUME
   );
   const r = await handleHostDeviceAction({
+    ...handlerBase,
     authenticated: true,
     actor: "host@test",
-    ip: "10.0.0.1",
     body: { ...baseSonosBody, params: { volume: 40 } },
     now: at,
     nodeControlEnabled: true,
@@ -96,9 +167,9 @@ const baseSonosBody = {
   const at = new Date("2026-11-28T18:00:00.000Z"); // 1 PM ET
   check("not quiet at 1 PM ET", !isSonosQuietHours(at));
   const r = await handleHostDeviceAction({
+    ...handlerBase,
     authenticated: true,
     actor: "host@test",
-    ip: "10.0.0.2",
     body: { ...baseSonosBody, params: { volume: 72 } },
     now: at,
     nodeControlEnabled: true,
@@ -123,20 +194,19 @@ const baseSonosBody = {
   check("session rate limit trips", blocked);
 }
 
-// Streaming confirm
+// Streaming confirm — server-trusted occupied/streaming (ignore client lies)
 {
   resetHostDeviceActionRateLimits();
   const r = await handleHostDeviceAction({
+    ...handlerBase,
     authenticated: true,
     actor: "host@test",
-    ip: "10.0.0.4",
     body: {
       deviceKind: "tv",
       deviceId: "tv-1",
       action: "power_off",
-      occupied: true,
-      streaming: true,
-      nowPlayingLine: "Netflix",
+      occupied: false,
+      streaming: false,
     },
     nodeControlEnabled: true,
   });

@@ -99,8 +99,11 @@ export default async function TvManagementPage({
             Screens &amp; devices
           </h1>
           <p className="mt-2 max-w-3xl text-ocean-900/70">
-            Compact property grid (PR #179), metrics, Sonos caps, and read-only
-            climate. Rebase metrics onto PR #185 after migrations 0025/0026.
+            Link TVs from the fleet below; unlinking sends a screen back to its
+            pairing code until you claim it again. Fixture metrics, Sonos caps,
+            and read-only climate are labeled{" "}
+            <span className="font-semibold">Sample data</span> until node agents
+            sync.
           </p>
         </div>
         <nav className="flex flex-wrap gap-1 rounded-full border border-sand-200 bg-white p-1 shadow-sm">
@@ -122,7 +125,12 @@ export default async function TvManagementPage({
       </header>
 
       {live && devices.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+        <div className="mt-4">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ocean-900/45">
+            KPI row · <span className="text-ocean-700">Sample data</span> for
+            Sonos / climate until live sync
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
 {[
             { label: "Online", value: `${online}/${devices.length}`, hint: "screens" },
             { label: "Linked", value: String(linked), hint: "paired" },
@@ -154,6 +162,7 @@ export default async function TvManagementPage({
               <p className="text-[10px] text-ocean-900/40">{c.hint}</p>
             </div>
           ))}
+          </div>
         </div>
       )}
 

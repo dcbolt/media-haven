@@ -5,6 +5,15 @@ import {
 import { sanitizeAuditParams } from "./host-device-action-request.ts";
 import { checkHostDeviceActionRateLimit } from "./host-device-action-rate-limit.ts";
 import { isHostNodeControlEnabled } from "./host-node-control-flag.ts";
+import {
+  HOST_DEVICE_DESTRUCTIVE_ACTIONS,
+  isAllowedHostDeviceAction,
+} from "./host-device-action-allowlist.ts";
+import {
+  resolveServerDeviceActionContext,
+  type HostDeviceFleetContext,
+} from "./host-device-action-context.ts";
+import type { NowPlaying } from "./tv-now-playing.ts";
 
 export type DeviceKind = "tv" | "sonos" | "climate";
 
@@ -14,17 +23,17 @@ export type DeviceActionBody = {
   action: string;
   params?: Record<string, unknown>;
   confirmStreamingAcknowledged?: boolean;
-  /** Client hint for occupied+streaming confirm copy (no PII). */
-  nowPlayingLine?: string;
-  occupied?: boolean;
+  occupied?: boolean | null;
   streaming?: boolean;
   sonosZone?: SonosZoneKind;
+  nowPlayingLine?: string;
 };
 
 export type DeviceActionResult =
   | { status: 401; error: string; auditResult: string }
   | { status: 429; error: string; auditResult: string }
   | { status: 400; error: string; auditResult: string }
+  | { status: 404; error: string; auditResult: string }
   | { status: 409; error: string; auditResult: string; confirmLine?: string }
   | { status: 503; error: string; auditResult: string }
   | {
@@ -36,19 +45,6 @@ export type DeviceActionResult =
         message: string;
       };
     };
-
-const DESTRUCTIVE_ACTIONS = new Set([
-  "power_off",
-  "power_on",
-  "input_change",
-  "launch_signage",
-  "pause",
-  "pause_all",
-  "group",
-  "ungroup",
-  "set_setpoint",
-  "set_mode",
-]);
 
 const STREAMING_CONFIRM_ACTIONS = new Set([
   "power_off",
@@ -76,32 +72,26 @@ export function parseDeviceActionBody(
       ? (o.params as Record<string, unknown>)
       : {}
   ) ?? {};
-  const sonosZone: SonosZoneKind =
-    o.sonosZone === "outdoor" ? "outdoor" : "indoor";
   return {
     deviceKind,
     deviceId,
     action,
     params,
     confirmStreamingAcknowledged: o.confirmStreamingAcknowledged === true,
-    nowPlayingLine:
-      typeof o.nowPlayingLine === "string" ? o.nowPlayingLine.slice(0, 200) : undefined,
-    occupied: o.occupied === true,
-    streaming: o.streaming === true,
-    sonosZone,
   };
 }
 
-function needsStreamingConfirm(body: DeviceActionBody): boolean {
-  if (!body.occupied) return false;
-  if (!body.streaming && body.deviceKind !== "sonos") return false;
-  if (body.deviceKind === "sonos" && body.action.includes("pause")) {
-    return body.streaming !== false;
+function needsStreamingConfirm(
+  body: DeviceActionBody,
+  streaming: boolean,
+  occupied: boolean | null
+): boolean {
+  if (occupied !== true) return false;
+  if (!streaming) return false;
+  if (body.deviceKind === "sonos" && STREAMING_CONFIRM_ACTIONS.has(body.action)) {
+    return true;
   }
   if (body.deviceKind === "tv" && STREAMING_CONFIRM_ACTIONS.has(body.action)) {
-    return body.streaming === true;
-  }
-  if (body.deviceKind === "sonos" && STREAMING_CONFIRM_ACTIONS.has(body.action)) {
     return true;
   }
   return false;
@@ -109,11 +99,11 @@ function needsStreamingConfirm(body: DeviceActionBody): boolean {
 
 function validateSonosVolume(
   body: DeviceActionBody,
+  zone: SonosZoneKind,
   at: Date
 ): { ok: true } | { ok: false; error: string; auditResult: string } {
   if (body.action !== "set_volume" && body.action !== "volume") return { ok: true };
   const vol = Number(body.params?.volume ?? body.params?.level);
-  const zone = body.sonosZone ?? "indoor";
   const check = sonosVolumeAllowed(vol, zone, at);
   if (check.ok) return { ok: true };
   return {
@@ -128,6 +118,8 @@ export type HandleDeviceActionInput = {
   actor: string | null;
   ip: string;
   body: unknown;
+  fleet: HostDeviceFleetContext;
+  nowPlayingByDevice: Map<string, NowPlaying>;
   now?: Date;
   nodeControlEnabled?: boolean;
 };
@@ -145,7 +137,15 @@ export async function handleHostDeviceAction(
     return { status: 400, error: parsed.error, auditResult: `rejected_${parsed.error}` };
   }
 
-  const destructive = DESTRUCTIVE_ACTIONS.has(parsed.action);
+  if (!isAllowedHostDeviceAction(parsed.deviceKind, parsed.action)) {
+    return {
+      status: 400,
+      error: "unknown_action",
+      auditResult: "rejected_unknown_action",
+    };
+  }
+
+  const destructive = HOST_DEVICE_DESTRUCTIVE_ACTIONS.has(parsed.action);
   const rl = checkHostDeviceActionRateLimit({
     sessionKey: input.actor,
     ip: input.ip || "unknown",
@@ -169,7 +169,33 @@ export async function handleHostDeviceAction(
     };
   }
 
-  const volCheck = validateSonosVolume(parsed, now);
+  const resolved = resolveServerDeviceActionContext(
+    parsed.deviceKind,
+    parsed.deviceId,
+    parsed.action,
+    input.fleet,
+    input.nowPlayingByDevice
+  );
+  if (!resolved.ok) {
+    return {
+      status: resolved.status,
+      error:
+        resolved.auditResult === "rejected_device_not_in_fleet"
+          ? "device_not_in_fleet"
+          : "device_context_unavailable",
+      auditResult: resolved.auditResult,
+    };
+  }
+
+  const enriched: DeviceActionBody = {
+    ...parsed,
+    occupied: resolved.ctx.occupied,
+    streaming: resolved.ctx.streaming,
+    sonosZone: resolved.ctx.sonosZone,
+    nowPlayingLine: resolved.ctx.nowPlayingLine,
+  };
+
+  const volCheck = validateSonosVolume(enriched, enriched.sonosZone ?? "indoor", now);
   if (!volCheck.ok) {
     return {
       status: 400,
@@ -178,15 +204,21 @@ export async function handleHostDeviceAction(
     };
   }
 
-  if (needsStreamingConfirm(parsed) && !parsed.confirmStreamingAcknowledged) {
-    const line =
-      parsed.nowPlayingLine?.trim() ||
-      "A guest may be watching or listening.";
+  if (
+    needsStreamingConfirm(
+      enriched,
+      enriched.streaming === true,
+      enriched.occupied ?? null
+    ) &&
+    !parsed.confirmStreamingAcknowledged
+  ) {
     return {
       status: 409,
       error: "confirm_streaming_required",
       auditResult: "rejected_confirm_required",
-      confirmLine: line,
+      confirmLine:
+        enriched.nowPlayingLine?.trim() ||
+        "A guest may be watching or listening.",
     };
   }
 

@@ -17,11 +17,11 @@ const HEALTH_ROWS = [
   { signal: "Screens stale now", value: "from fleet KPIs" },
   {
     signal: "QR by TV / property / day",
-    value: "Rebase onto PR #185 after migrations 0025/0026",
+    value: "Sample data — pending 0025/0026",
   },
   {
     signal: "Signage slide impressions",
-    value: "Needs #185 (not merged in this PR)",
+    value: "Sample data — pending fleet metrics",
   },
   { signal: "Sonos cap re-applied", value: "node agent" },
   { signal: "Climate time-in-range", value: "HomeKit agent" },
@@ -33,14 +33,8 @@ export default function MetricsBand() {
       <header className="mb-3">
         <h2 className="text-lg font-bold text-ocean-700">Metrics</h2>
         <p className="text-sm text-ocean-900/55">
-          Sample week for layout. Per-TV QR and signage impressions land after{" "}
-          <a
-            href="https://github.com/dcbolt/media-haven/pull/185"
-            className="font-semibold text-ocean-600 underline"
-          >
-            PR #185
-          </a>{" "}
-          merges (apply migrations 0025 → 0026 first, then rebase this branch).
+          <span className="font-semibold text-ocean-700">Sample data</span> —
+          layout preview only until migrations 0025/0026 and fleet metrics sync.
         </p>
       </header>
       <div className="grid gap-3 lg:grid-cols-3">
