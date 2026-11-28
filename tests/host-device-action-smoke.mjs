@@ -1,0 +1,163 @@
+/**
+ * Unit tests for POST /api/host/device-action handler logic (no HTTP server).
+ */
+process.env.HOST_ACCESS_CODE = "test-host-code";
+
+import {
+  handleHostDeviceAction,
+  parseDeviceActionBody,
+} from "../lib/host-device-action.ts";
+import {
+  resetHostDeviceActionRateLimits,
+  checkHostDeviceActionRateLimit,
+} from "../lib/host-device-action-rate-limit.ts";
+import {
+  isSonosQuietHours,
+  sonosVolumeAllowed,
+  SONOS_QUIET_MAX_VOLUME,
+} from "../lib/sonos-policy.ts";
+import { pinHostNodeControlForTests } from "../lib/host-node-control-flag.ts";
+import { writeHostDeviceActionAudit } from "../lib/host-device-action-audit.ts";
+
+let failed = 0;
+function check(name, pass) {
+  console.log(`${pass ? "PASS" : "FAIL"}  ${name}`);
+  if (!pass) failed = 1;
+}
+
+pinHostNodeControlForTests(false);
+resetHostDeviceActionRateLimits();
+
+const baseSonosBody = {
+  deviceKind: "sonos",
+  deviceId: "sonos-living",
+  action: "set_volume",
+  params: { volume: 55 },
+  sonosZone: "indoor",
+};
+
+// Auth
+{
+  const r = await handleHostDeviceAction({
+    authenticated: false,
+    actor: null,
+    ip: "1.2.3.4",
+    body: baseSonosBody,
+  });
+  check("unauthenticated → 401", r.status === 401);
+}
+
+// Flag off → 503
+{
+  const r = await handleHostDeviceAction({
+    authenticated: true,
+    actor: "devin@example.com",
+    ip: "1.2.3.4",
+    body: baseSonosBody,
+    nodeControlEnabled: false,
+  });
+  check(
+    "node flag off → 503 node path not live",
+    r.status === 503 && r.error === "node path not live"
+  );
+}
+
+// Quiet-hours cap (11 PM ET on a fixed date)
+{
+  const at = new Date("2026-11-28T04:00:00.000Z"); // 11 PM ET Nov 27
+  check("quiet hours at 11 PM ET", isSonosQuietHours(at));
+  const vol = sonosVolumeAllowed(40, "indoor", at);
+  check(
+    "volume 40 blocked in quiet hours",
+    !vol.ok && vol.cap === SONOS_QUIET_MAX_VOLUME
+  );
+  const r = await handleHostDeviceAction({
+    authenticated: true,
+    actor: "host@test",
+    ip: "10.0.0.1",
+    body: { ...baseSonosBody, params: { volume: 40 } },
+    now: at,
+    nodeControlEnabled: true,
+  });
+  check("API rejects over quiet cap", r.status === 400);
+}
+
+// Day cap
+{
+  const at = new Date("2026-11-28T18:00:00.000Z"); // 1 PM ET
+  check("not quiet at 1 PM ET", !isSonosQuietHours(at));
+  const r = await handleHostDeviceAction({
+    authenticated: true,
+    actor: "host@test",
+    ip: "10.0.0.2",
+    body: { ...baseSonosBody, params: { volume: 72 } },
+    now: at,
+    nodeControlEnabled: true,
+  });
+  check("API rejects over day cap 60", r.status === 400);
+}
+
+// Rate limit session
+{
+  resetHostDeviceActionRateLimits();
+  let blocked = false;
+  for (let i = 0; i < 45; i++) {
+    const rl = checkHostDeviceActionRateLimit({
+      sessionKey: "sess-a",
+      ip: "10.0.0.3",
+      deviceId: "tv-1",
+      destructive: false,
+      now: Date.now(),
+    });
+    if (!rl.ok && rl.reason === "session") blocked = true;
+  }
+  check("session rate limit trips", blocked);
+}
+
+// Streaming confirm
+{
+  resetHostDeviceActionRateLimits();
+  const r = await handleHostDeviceAction({
+    authenticated: true,
+    actor: "host@test",
+    ip: "10.0.0.4",
+    body: {
+      deviceKind: "tv",
+      deviceId: "tv-1",
+      action: "power_off",
+      occupied: true,
+      streaming: true,
+      nowPlayingLine: "Netflix",
+    },
+    nodeControlEnabled: true,
+  });
+  check(
+    "occupied streaming power_off needs confirm",
+    r.status === 409 && r.error === "confirm_streaming_required"
+  );
+}
+
+// Audit row on every request (mock writer)
+{
+  const rows = [];
+  const parsed = parseDeviceActionBody(baseSonosBody);
+  await writeHostDeviceActionAudit(
+    "host@test",
+    "10.0.0.5",
+    parsed && !("error" in parsed) ? parsed : null,
+    "rejected_node_path_off",
+    async (row) => {
+      rows.push(row);
+    }
+  );
+  check(
+    "audit row has actor, device, result",
+    rows.length === 1 &&
+      rows[0].actor === "host@test" &&
+      rows[0].device_id === "sonos-living" &&
+      rows[0].result === "rejected_node_path_off"
+  );
+}
+
+pinHostNodeControlForTests(null);
+process.exit(failed);

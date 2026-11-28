@@ -422,6 +422,32 @@ if (existsSync(guestySyncFixture)) {
 }
 
 {
+  const hostDeviceAction = fileURLToPath(
+    new URL("./host-device-action-smoke.mjs", import.meta.url)
+  );
+  if (existsSync(hostDeviceAction)) {
+    const r = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", "--no-warnings", hostDeviceAction],
+      { encoding: "utf8", env: fixtureEnv() }
+    );
+    for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+      if (line.startsWith("PASS") || line.startsWith("FAIL")) {
+        check(
+          `host-device-action: ${line.replace(/^(PASS|FAIL)\s+/, "")}`,
+          line.startsWith("PASS")
+        );
+      }
+    }
+    check(
+      "host-device-action smoke exit 0",
+      r.status === 0,
+      (r.stderr || "").slice(0, 120)
+    );
+  }
+}
+
+{
   const r = spawnSync(
     process.execPath,
     [
@@ -1139,6 +1165,7 @@ const browser = await chromium.launch({
     ["media pull-upload", "post", "/api/host/media/pull-upload"],
     ["media rotation", "post", "/api/host/media/rotation"],
     ["host users", "get", "/api/host/users"],
+    ["device action", "post", "/api/host/device-action"],
   ]) {
     const res =
       method === "get"
