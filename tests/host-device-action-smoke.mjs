@@ -17,7 +17,16 @@ import {
   SONOS_QUIET_MAX_VOLUME,
 } from "../lib/sonos-policy.ts";
 import { pinHostNodeControlForTests } from "../lib/host-node-control-flag.ts";
-import { writeHostDeviceActionAudit } from "../lib/host-device-action-audit.ts";
+import {
+  writeHostDeviceActionAudit,
+  writeUnauthorizedDeviceActionAudit,
+} from "../lib/host-device-action-audit.ts";
+import {
+  MAX_DEVICE_ACTION_BODY_BYTES,
+  deviceActionBodyTooLarge,
+  hashAuditIp,
+} from "../lib/host-device-action-request.ts";
+import { checkHostDeviceActionIpRateLimit } from "../lib/host-device-action-rate-limit.ts";
 
 let failed = 0;
 function check(name, pass) {
@@ -157,6 +166,77 @@ const baseSonosBody = {
       rows[0].device_id === "sonos-living" &&
       rows[0].result === "rejected_node_path_off"
   );
+}
+
+// F-7473: body size cap → 413 predicate
+{
+  check(
+    "payload over MAX → too large",
+    deviceActionBodyTooLarge(String(MAX_DEVICE_ACTION_BODY_BYTES + 1), 0)
+  );
+  check(
+    "payload at MAX → ok",
+    !deviceActionBodyTooLarge(String(MAX_DEVICE_ACTION_BODY_BYTES), MAX_DEVICE_ACTION_BODY_BYTES)
+  );
+}
+
+// F-7473: 401 minimal audit row (no params / no email)
+{
+  const rows = [];
+  await writeUnauthorizedDeviceActionAudit("203.0.113.50", async (row) => {
+    rows.push(row);
+  });
+  check(
+    "unauthorized audit minimal shape",
+    rows.length === 1 &&
+      rows[0].actor === "[unauthenticated]" &&
+      rows[0].result === "unauthorized" &&
+      rows[0].params === null &&
+      rows[0].device_id === null &&
+      rows[0].ip === hashAuditIp("203.0.113.50")
+  );
+}
+
+// F-7477: audit writer failure does not throw; PII-free fallback log
+{
+  const logs = [];
+  const orig = console.log;
+  console.log = (...args) => {
+    logs.push(args);
+    orig(...args);
+  };
+  try {
+    await writeHostDeviceActionAudit(
+      "host@test",
+      "10.0.0.9",
+      null,
+      "rejected_test",
+      async () => {
+        throw new Error("db down");
+      }
+    );
+    check(
+      "audit writer throw → safe log",
+      logs.some(
+        (a) =>
+          a[0] &&
+          String(a[0]).includes("host_device_action_audit_write_failed")
+      )
+    );
+  } finally {
+    console.log = orig;
+  }
+}
+
+// F-7473: IP rate limit pre-auth helper
+{
+  resetHostDeviceActionRateLimits();
+  let blocked = false;
+  for (let i = 0; i < 85; i++) {
+    const rl = checkHostDeviceActionIpRateLimit("198.51.100.1");
+    if (!rl.ok) blocked = true;
+  }
+  check("pre-auth IP rate limit trips", blocked);
 }
 
 pinHostNodeControlForTests(null);

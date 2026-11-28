@@ -2,6 +2,7 @@ import {
   sonosVolumeAllowed,
   type SonosZoneKind,
 } from "./sonos-policy.ts";
+import { sanitizeAuditParams } from "./host-device-action-request.ts";
 import { checkHostDeviceActionRateLimit } from "./host-device-action-rate-limit.ts";
 import { isHostNodeControlEnabled } from "./host-node-control-flag.ts";
 
@@ -26,7 +27,15 @@ export type DeviceActionResult =
   | { status: 400; error: string; auditResult: string }
   | { status: 409; error: string; auditResult: string; confirmLine?: string }
   | { status: 503; error: string; auditResult: string }
-  | { status: 202; auditResult: string; body: { ok: true; queued: true } };
+  | {
+      status: 202;
+      auditResult: string;
+      body: {
+        ok: false;
+        dispatched: false;
+        message: string;
+      };
+    };
 
 const DESTRUCTIVE_ACTIONS = new Set([
   "power_off",
@@ -62,10 +71,11 @@ export function parseDeviceActionBody(
   if (!deviceId || deviceId.length > 128) return { error: "invalid_device_id" };
   const action = String(o.action ?? "").trim();
   if (!action || action.length > 64) return { error: "invalid_action" };
-  const params =
+  const params = sanitizeAuditParams(
     o.params && typeof o.params === "object"
       ? (o.params as Record<string, unknown>)
-      : {};
+      : {}
+  ) ?? {};
   const sonosZone: SonosZoneKind =
     o.sonosZone === "outdoor" ? "outdoor" : "indoor";
   return {
@@ -192,8 +202,13 @@ export async function handleHostDeviceAction(
 
   return {
     status: 202,
-    auditResult: "accepted_pending_node",
-    body: { ok: true, queued: true },
+    auditResult: "accepted_not_dispatched",
+    body: {
+      ok: false,
+      dispatched: false,
+      message:
+        "Nothing was dispatched — node command path is not wired yet.",
+    },
   };
 }
 

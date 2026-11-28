@@ -41,6 +41,18 @@ export type RateLimitInput = {
   now?: number;
 };
 
+/** Pre-auth gate: IP bucket only (F-7473). */
+export function checkHostDeviceActionIpRateLimit(
+  ip: string,
+  now?: number
+): { ok: true } | { ok: false; reason: "ip" } {
+  const t = now ?? Date.now();
+  if (!take(byIp, ip || "unknown", IP_MAX, IP_WINDOW_MS, t)) {
+    return { ok: false, reason: "ip" };
+  }
+  return { ok: true };
+}
+
 export function checkHostDeviceActionRateLimit(
   input: RateLimitInput
 ): { ok: true } | { ok: false; reason: "session" | "ip" | "device" } {
@@ -48,9 +60,7 @@ export function checkHostDeviceActionRateLimit(
   if (!take(bySession, input.sessionKey, SESSION_MAX, SESSION_WINDOW_MS, now)) {
     return { ok: false, reason: "session" };
   }
-  if (!take(byIp, input.ip, IP_MAX, IP_WINDOW_MS, now)) {
-    return { ok: false, reason: "ip" };
-  }
+  // IP bucket is charged in checkHostDeviceActionIpRateLimit before auth (F-7473).
   if (input.destructive) {
     const last = lastDestructiveByDevice.get(input.deviceId) ?? 0;
     if (now - last < DEVICE_DESTRUCTIVE_MIN_MS) {
