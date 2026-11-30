@@ -1052,18 +1052,33 @@ export interface TvDeviceRow {
   joined_name: string | null;
   /** Joined listing property id (for now-playing / links). */
   joined_property_id: string | null;
+  /**
+   * Site-node power report (Roku ECP PowerMode, keyed by Roku serial, never
+   * IP). Arrives with migration 0029; null = unknown / not reported.
+   */
+  power_state: "on" | "standby" | null;
+  power_at: string | null;
 }
 
 export async function listTvDevices(): Promise<TvDeviceRow[]> {
   const db = supabaseAdmin();
   if (!db) return [];
 
-  // label arrives with migration 0007; fall back gracefully until it runs.
-  const labeled = await db
+  // power_state/power_at arrive with migration 0029 and label with 0007;
+  // fall back gracefully (one step at a time) until they run.
+  const powered = await db
     .from("tv_devices")
-    .select("id, label, pair_code, property_id, claimed_at, last_seen, properties (name)")
+    .select(
+      "id, label, pair_code, property_id, claimed_at, last_seen, power_state, power_at, properties (name)"
+    )
     .order("last_seen", { ascending: false });
-  let data = labeled.data;
+  const labeled = powered.error
+    ? await db
+        .from("tv_devices")
+        .select("id, label, pair_code, property_id, claimed_at, last_seen, properties (name)")
+        .order("last_seen", { ascending: false })
+    : powered;
+  let data = labeled.data as Record<string, unknown>[] | null;
   if (labeled.error) {
     const retry = await db
       .from("tv_devices")
@@ -1175,8 +1190,14 @@ export async function listTvDevices(): Promise<TvDeviceRow[]> {
       guest_label,
       joined_name: join?.name ?? null,
       joined_property_id: join?.joinedPropertyId ?? null,
+      power_state: normalizePowerState(d.power_state),
+      power_at: typeof d.power_at === "string" ? d.power_at : null,
     };
   });
+}
+
+function normalizePowerState(v: unknown): TvDeviceRow["power_state"] {
+  return v === "on" || v === "standby" ? v : null;
 }
 
 /** Link (or move) a TV to a property; null unlinks it back to pairing mode.

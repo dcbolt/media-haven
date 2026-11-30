@@ -1,4 +1,7 @@
 import type { TvDeviceRow } from "@/lib/tv";
+import { isPoweredOff } from "@/lib/tv-power";
+
+export { isPoweredOff };
 
 /** A TV is "online" if it has polled within 90s (poll interval is 10s). */
 export function isOnline(lastSeen: string): boolean {
@@ -59,7 +62,9 @@ export function buildPropertySections(
   const sections: PropertySection[] = [];
   for (const [propertyId, tvs] of byProp.entries()) {
     const sample = tvs[0];
-    const onlineCount = tvs.filter((d) => isOnline(d.last_seen)).length;
+    const onlineCount = tvs.filter(
+      (d) => !isPoweredOff(d) && isOnline(d.last_seen)
+    ).length;
     sections.push({
       propertyId,
       name:

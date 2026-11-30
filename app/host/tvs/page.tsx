@@ -20,7 +20,7 @@ import AudioBand from "./audio-band";
 import ClimateBand from "./climate-band";
 import FleetGrid from "./fleet-grid";
 import MetricsBand from "./metrics-band";
-import { isOnline } from "./fleet-utils";
+import { isOnline, isPoweredOff } from "./fleet-utils";
 
 async function loadProperties(): Promise<{ id: string; name: string }[]> {
   const db = supabaseAdmin();
@@ -83,12 +83,15 @@ export default async function TvManagementPage({
     );
   }
 
-  const online = devices.filter((d) => isOnline(d.last_seen)).length;
+  const poweredOff = devices.filter((d) => isPoweredOff(d)).length;
+  const online = devices.filter(
+    (d) => !isPoweredOff(d) && isOnline(d.last_seen)
+  ).length;
   const linked = devices.filter((d) => d.property_id).length;
   const occupied = devices.filter((d) => d.occupied === true).length;
   const vacant = devices.filter((d) => d.occupied === false).length;
   const stale = devices.filter(
-    (d) => d.property_id && !isOnline(d.last_seen)
+    (d) => d.property_id && !isPoweredOff(d) && !isOnline(d.last_seen)
   ).length;
 
   return (
@@ -137,6 +140,7 @@ export default async function TvManagementPage({
             { label: "Occupied", value: String(occupied), hint: "houses" },
             { label: "Vacant", value: String(vacant), hint: "linked" },
             { label: "Stale", value: String(stale), hint: "> 90s" },
+            { label: "Powered off", value: String(poweredOff), hint: "standby" },
             { label: "Sonos", value: "7/8", hint: "fixture" },
             { label: "Climate", value: "3/4", hint: "ecobee" },
             {
