@@ -8,7 +8,7 @@ import ApiForm from "../api-form";
 import PropertySelect from "./property-select";
 import TvPreviewThumbnail from "./tv-preview-thumbnail";
 import TvStreamingControls from "./tv-streaming-controls";
-import { ago, isOnline } from "./fleet-utils";
+import { ago, isOnline, isPoweredOff } from "./fleet-utils";
 
 export type TvFleetTileProps = {
   tv: TvDeviceRow;
@@ -27,9 +27,17 @@ function nowTone(now: NowPlaying | undefined): string {
 
 function statusBadge(
   onlineNow: boolean,
-  lastSeen: string,
-  linked: boolean
+  linked: boolean,
+  poweredOff: boolean
 ): { label: string; className: string } {
+  // Fresh node power report beats the app heartbeat: a TV in standby reads
+  // "Powered off" (calm, not an alert) even if a poll slipped through.
+  if (poweredOff) {
+    return {
+      label: "Powered off",
+      className: "bg-ocean-900/5 text-ocean-900/60 border-sand-200",
+    };
+  }
   const stale = linked && !onlineNow;
   if (onlineNow) {
     return {
@@ -57,9 +65,10 @@ export default function TvFleetTile({
 }: TvFleetTileProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const onlineNow = isOnline(tv.last_seen);
+  const poweredOff = isPoweredOff(tv);
+  const onlineNow = !poweredOff && isOnline(tv.last_seen);
   const linked = Boolean(tv.property_id);
-  const badge = statusBadge(onlineNow, tv.last_seen, linked);
+  const badge = statusBadge(onlineNow, linked, poweredOff);
   const previewProperty = tv.joined_property_id ?? tv.property_id;
 
   const nowLine = now
@@ -82,6 +91,7 @@ export default function TvFleetTile({
             propertyId={previewProperty}
             title={`Live rotation preview — ${tv.label ?? tv.pair_code}`}
             offline={!onlineNow}
+            overlayLabel={poweredOff ? "powered off" : "offline"}
           />
         ) : (
           <div className="relative aspect-video w-full overflow-hidden bg-ocean-900/10">

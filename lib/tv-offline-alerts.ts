@@ -11,6 +11,7 @@
 
 import { sendEmail, providerStatus } from "./alerts";
 import { signageName } from "./content";
+import { isPoweredOff, type PowerFields } from "./tv-power";
 import { supabaseAdmin } from "./supabase";
 
 const DEFAULT_THRESHOLD_MIN = 15;
@@ -83,12 +84,21 @@ export async function runTvOfflineAlerts(
   const cutoff = new Date(Date.now() - thresholdMin * 60_000).toISOString();
 
   // Linked devices only (pairing screens don't need ops pages).
-  const { data: devices } = await db
+  // power_state/power_at arrive with migration 0029; retry without them.
+  const withPower = await db
     .from("tv_devices")
     .select(
-      "id, label, pair_code, property_id, last_seen, properties (name)"
+      "id, label, pair_code, property_id, last_seen, power_state, power_at, properties (name)"
     )
     .not("property_id", "is", null);
+  const { data: devices } = withPower.error
+    ? await db
+        .from("tv_devices")
+        .select(
+          "id, label, pair_code, property_id, last_seen, properties (name)"
+        )
+        .not("property_id", "is", null)
+    : withPower;
 
   const list = devices ?? [];
   summary.scanned = list.length;
@@ -107,7 +117,8 @@ export async function runTvOfflineAlerts(
   for (const d of list) {
     const id = d.id as string;
     const lastSeen = d.last_seen as string;
-    const stale = lastSeen < cutoff;
+    // A TV the node saw in standby is off, not an incident: no page.
+    const stale = lastSeen < cutoff && !isPoweredOff(d as PowerFields);
     const openId = openByDevice.get(id);
 
     if (!stale && openId) {

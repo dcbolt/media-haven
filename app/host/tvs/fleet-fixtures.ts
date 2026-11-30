@@ -24,6 +24,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: "Jordan",
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "11111111-1111-1111-1111-111111111102",
@@ -37,6 +39,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: "Jordan",
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "11111111-1111-1111-1111-111111111103",
@@ -50,6 +54,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: "Jordan",
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "11111111-1111-1111-1111-111111111104",
@@ -63,6 +69,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: "Jordan",
     joined_name: null,
     joined_property_id: null,
+    power_state: "standby",
+    power_at: recent,
   },
   {
     id: "11111111-1111-1111-1111-111111111105",
@@ -76,6 +84,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: "Jordan",
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "11111111-1111-1111-1111-111111111106",
@@ -89,6 +99,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: "Jordan",
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "22222222-2222-2222-2222-222222222201",
@@ -102,6 +114,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: null,
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "22222222-2222-2222-2222-222222222202",
@@ -115,6 +129,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: null,
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "22222222-2222-2222-2222-222222222203",
@@ -128,6 +144,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: null,
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "33333333-3333-3333-3333-333333333301",
@@ -141,6 +159,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: null,
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "44444444-4444-4444-4444-444444444401",
@@ -154,6 +174,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: null,
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "44444444-4444-4444-4444-444444444402",
@@ -167,6 +189,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: null,
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
   {
     id: "44444444-4444-4444-4444-444444444403",
@@ -180,6 +204,8 @@ export const FIXTURE_DEVICES: TvDeviceRow[] = [
     guest_label: null,
     joined_name: null,
     joined_property_id: null,
+    power_state: null,
+    power_at: null,
   },
 ];
 
