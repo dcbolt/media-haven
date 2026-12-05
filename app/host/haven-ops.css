@@ -1,0 +1,560 @@
+/*
+ * HAVEN-OPS design tokens — one shared place for the admin shell.
+ *
+ * Copied from the dcbolt-str office board (:root in index.html): Plus Jakarta
+ * Sans, and the dark ocean / sand / seaglass palette. Every rule is scoped
+ * under .haven-ops, which the host layout applies only to /host/*. The TV
+ * player, welcome portal, /go, and middleware never load this class.
+ *
+ * Existing host pages keep their utility class names. The overrides below
+ * restyle those utilities inside the shell. Token names here follow the
+ * ops board, not the light guest theme in app/globals.css.
+ */
+
+.haven-ops {
+  --hop-bg: #0e1a24;
+  --hop-panel: #16242f;
+  --hop-panel2: #1f3140;
+  --hop-line: rgba(151, 171, 184, 0.14);
+  --hop-line2: rgba(151, 171, 184, 0.22);
+  --hop-text: #eef4f8;
+  --hop-sub: #97abb8;
+  --hop-dim: #5e7686;
+  --hop-ocean-50: #15314a;
+  --hop-ocean-100: #21465f;
+  --hop-ocean-200: #2d5b78;
+  --hop-ocean-300: #4486a8;
+  --hop-ocean-400: #5aa6cd;
+  --hop-ocean-500: #6cb4d6;
+  --hop-ocean-600: #2c7da0;
+  --hop-ocean-700: #1f6285;
+  --hop-ocean-800: #1a4259;
+  --hop-ocean-900: #16334a;
+  --hop-sand-50: #16242f;
+  --hop-sand-100: #1f3140;
+  --hop-sand-200: #2b4151;
+  --hop-sand-300: #3a5061;
+  --hop-sand-400: #5e7686;
+  --hop-sand-500: #87a0b0;
+  --hop-sand-warm: #c8b393;
+  --hop-sand-deep: #b39872;
+  --hop-seaglass-400: #2f6a5d;
+  --hop-seaglass-500: #62b8a6;
+  --hop-seaglass-600: #8ed7c6;
+  --hop-coral-400: #ef9b76;
+  --hop-coral-500: #f0a07d;
+  --hop-coral-600: #e57a4e;
+  --hop-ink-500: #97abb8;
+  --hop-ink-700: #c8d6df;
+  --hop-ink-900: #eef4f8;
+  --hop-ok: #62b8a6;
+  --hop-info: #6cb4d6;
+  --hop-soon: #ef9b76;
+  --hop-over: #f0a07d;
+  --hop-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  --hop-radius: 1.1rem;
+  --font-haven: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  color-scheme: dark;
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 600px at 80% -10%, #15314a 0%, transparent 55%),
+    radial-gradient(900px 500px at -10% 10%, #102433 0%, transparent 50%),
+    var(--hop-bg);
+  color: var(--hop-text);
+  font-family: var(--font-haven);
+}
+
+.hop-shell {
+  min-height: 100vh;
+}
+
+.hop-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.hop-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.55rem 0.75rem;
+  background: rgba(14, 26, 36, 0.94);
+  border-bottom: 1px solid var(--hop-line);
+  backdrop-filter: blur(12px);
+}
+
+.hop-brand {
+  display: flex;
+  flex-direction: column;
+  margin-right: 0.35rem;
+  padding: 0.15rem 0.45rem;
+  line-height: 1.15;
+}
+
+.hop-brand strong {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--hop-text);
+}
+
+.hop-brand span {
+  font-size: 0.68rem;
+  color: var(--hop-dim);
+}
+
+.hop-link {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--hop-ink-700);
+  white-space: nowrap;
+}
+
+.hop-link small {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--hop-dim);
+}
+
+.hop-link:hover {
+  background: var(--hop-ocean-50);
+  color: var(--hop-text);
+}
+
+.hop-link.on {
+  background: var(--hop-ocean-600);
+  color: white;
+}
+
+.hop-link.on small {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.hop-kicker {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hop-dim);
+}
+
+.hop-preview {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.hop-preview a {
+  border-radius: 999px;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--hop-ocean-500);
+}
+
+.hop-preview a:hover {
+  background: var(--hop-ocean-50);
+  color: var(--hop-text);
+}
+
+.hop-who {
+  display: inline-flex;
+  max-width: 14rem;
+  align-items: center;
+  gap: 0.35rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgba(98, 184, 166, 0.12);
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--hop-seaglass-600);
+}
+
+.hop-signout {
+  border-radius: 999px;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--hop-sub);
+}
+
+.hop-signout:hover {
+  background: var(--hop-panel2);
+  color: var(--hop-text);
+}
+
+.hop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 1rem;
+}
+
+.hop-tabs a {
+  border-radius: 999px;
+  border: 1px solid var(--hop-line2);
+  background: transparent;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--hop-sub);
+}
+
+.hop-tabs a.on {
+  border-color: transparent;
+  background: var(--hop-ocean-600);
+  color: white;
+}
+
+.hop-later {
+  margin-top: 1rem;
+  border: 1px solid var(--hop-line2);
+  border-radius: var(--hop-radius);
+  background: var(--hop-panel);
+  padding: 1.1rem 1.15rem;
+  box-shadow: var(--hop-shadow);
+}
+
+.hop-later h2 {
+  margin-top: 0.35rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--hop-text);
+}
+
+.hop-later p {
+  margin-top: 0.45rem;
+  color: var(--hop-sub);
+}
+
+.hop-later ul {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.hop-later a {
+  font-weight: 600;
+  color: var(--hop-ocean-500);
+}
+
+.hop-later a:hover {
+  color: var(--hop-seaglass-600);
+}
+
+.hop-status {
+  margin-top: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--hop-line);
+  border-radius: var(--hop-radius);
+  background: var(--hop-panel);
+  box-shadow: var(--hop-shadow);
+}
+
+.hop-status header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem 0.35rem;
+}
+
+.hop-status h2 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--hop-text);
+}
+
+.hop-status table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.hop-status th {
+  padding: 0.45rem 1rem;
+  text-align: left;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hop-dim);
+}
+
+.hop-status td {
+  padding: 0.7rem 1rem;
+  border-top: 1px solid var(--hop-line);
+  color: var(--hop-ink-700);
+}
+
+.hop-status tr:hover td {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.hop-status a {
+  font-weight: 700;
+  color: var(--hop-text);
+}
+
+.hop-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.hop-pill.rented {
+  background: rgba(108, 180, 214, 0.16);
+  color: var(--hop-ocean-500);
+}
+
+.hop-pill.open {
+  background: rgba(98, 184, 166, 0.16);
+  color: var(--hop-seaglass-600);
+}
+
+.hop-pill.turnover {
+  background: rgba(240, 160, 125, 0.16);
+  color: var(--hop-coral-500);
+}
+
+@media (min-width: 1024px) {
+  .hop-shell {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .hop-nav {
+    position: sticky;
+    top: 0;
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    width: 16.5rem;
+    height: 100vh;
+    overflow: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--hop-line);
+    padding: 1rem 0.75rem;
+  }
+
+  .hop-brand {
+    margin: 0 0 0.75rem;
+    padding: 0.2rem 0.55rem;
+  }
+
+  .hop-preview,
+  .hop-nav .hop-session {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--hop-line);
+  }
+
+  .hop-nav .hop-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+  }
+}
+
+/* Re-skin existing host utilities. Headings used text-ocean-700 (a dark
+   blue on the guest theme); inside this shell that token becomes foam ink.
+   Button fills keep a sea blue so white labels stay readable. */
+.haven-ops .bg-white {
+  background-color: var(--hop-panel) !important;
+}
+.haven-ops .bg-white\/90,
+.haven-ops .bg-white\/70 {
+  background-color: rgba(22, 36, 47, 0.92) !important;
+}
+.haven-ops .bg-white\/25 {
+  background-color: rgba(238, 244, 248, 0.06) !important;
+}
+.haven-ops .bg-sand-50,
+.haven-ops .bg-sand-50\/50,
+.haven-ops .bg-sand-100,
+.haven-ops .bg-sand-100\/80,
+.haven-ops .bg-sand-200 {
+  background-color: var(--hop-panel2) !important;
+}
+.haven-ops .bg-sand-300 {
+  background-color: var(--hop-sand-300) !important;
+}
+.haven-ops .bg-ocean-50,
+.haven-ops .bg-ocean-50\/60,
+.haven-ops .bg-ocean-100,
+.haven-ops .bg-ocean-200,
+.haven-ops .hover\:bg-ocean-50:hover,
+.haven-ops .hover\:bg-ocean-100:hover,
+.haven-ops .hover\:bg-sand-100:hover,
+.haven-ops .hover\:bg-white:hover,
+.haven-ops .hover\:bg-sky-50:hover {
+  background-color: var(--hop-ocean-50) !important;
+}
+.haven-ops .bg-ocean-500 {
+  background-color: var(--hop-ocean-600) !important;
+}
+.haven-ops .bg-ocean-500\/15 {
+  background-color: rgba(108, 180, 214, 0.18) !important;
+}
+.haven-ops .hover\:bg-ocean-700:hover {
+  background-color: var(--hop-ocean-800) !important;
+}
+.haven-ops .bg-ocean-900,
+.haven-ops .bg-ocean-900\/80 {
+  background-color: var(--hop-bg) !important;
+}
+.haven-ops .bg-ocean-900\/5,
+.haven-ops .bg-ocean-900\/10,
+.haven-ops .bg-ocean-900\/15 {
+  background-color: rgba(238, 244, 248, 0.06) !important;
+}
+.haven-ops .bg-seafoam-100,
+.haven-ops .bg-seafoam-500\/10,
+.haven-ops .bg-emerald-50,
+.haven-ops .bg-emerald-100 {
+  background-color: rgba(98, 184, 166, 0.16) !important;
+}
+.haven-ops .bg-amber-50,
+.haven-ops .bg-amber-100,
+.haven-ops .bg-amber-500\/15 {
+  background-color: rgba(240, 160, 125, 0.16) !important;
+}
+.haven-ops .bg-red-50,
+.haven-ops .bg-red-100,
+.haven-ops .bg-red-500\/15,
+.haven-ops .hover\:bg-red-50:hover {
+  background-color: rgba(224, 112, 112, 0.16) !important;
+}
+
+.haven-ops .text-ocean-900,
+.haven-ops .text-ocean-800,
+.haven-ops .text-ocean-700,
+.haven-ops .hover\:text-ocean-800:hover,
+.haven-ops .hover\:text-ocean-700:hover {
+  color: var(--hop-text) !important;
+}
+.haven-ops .text-ocean-500,
+.haven-ops .text-ocean-400,
+.haven-ops .text-sky-600,
+.haven-ops .text-sky-800 {
+  color: var(--hop-info) !important;
+}
+.haven-ops .text-ocean-900\/80,
+.haven-ops .text-ocean-900\/70,
+.haven-ops .text-ocean-900\/65,
+.haven-ops .text-ocean-900\/60 {
+  color: var(--hop-ink-700) !important;
+}
+.haven-ops .text-ocean-900\/55,
+.haven-ops .text-ocean-900\/50,
+.haven-ops .text-ocean-900\/45,
+.haven-ops .text-ocean-900\/40,
+.haven-ops .text-ocean-900\/35,
+.haven-ops .placeholder\:text-ocean-900\/45::placeholder,
+.haven-ops .placeholder\:text-ocean-900\/40::placeholder {
+  color: var(--hop-dim) !important;
+}
+.haven-ops .text-seafoam-500,
+.haven-ops .text-seafoam-600,
+.haven-ops .text-emerald-600,
+.haven-ops .text-emerald-700 {
+  color: var(--hop-seaglass-600) !important;
+}
+.haven-ops .text-amber-600,
+.haven-ops .text-amber-700,
+.haven-ops .text-amber-800,
+.haven-ops .text-amber-900,
+.haven-ops .text-amber-300 {
+  color: var(--hop-coral-500) !important;
+}
+.haven-ops .text-red-600,
+.haven-ops .text-red-700,
+.haven-ops .text-red-800 {
+  color: #f0b4b4 !important;
+}
+
+.haven-ops .border-sand-100,
+.haven-ops .border-sand-200,
+.haven-ops .border-sand-300,
+.haven-ops .border-ocean-50,
+.haven-ops .border-ocean-100,
+.haven-ops .border-ocean-200,
+.haven-ops .border-ocean-300,
+.haven-ops .border-ocean-400,
+.haven-ops .border-ocean-500,
+.haven-ops .border-ocean-500\/20,
+.haven-ops .border-seafoam-500,
+.haven-ops .border-amber-200,
+.haven-ops .border-amber-300,
+.haven-ops .border-red-200,
+.haven-ops .hover\:border-ocean-500:hover,
+.haven-ops .divide-sand-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--hop-line2) !important;
+}
+.haven-ops .ring-ocean-100,
+.haven-ops .ring-sand-200,
+.haven-ops .ring-black\/5,
+.haven-ops .ring-emerald-200 {
+  --tw-ring-color: var(--hop-line2) !important;
+}
+
+.haven-ops input,
+.haven-ops select,
+.haven-ops textarea {
+  background-color: var(--hop-panel2);
+  color: var(--hop-text);
+  border-color: var(--hop-line2);
+}
+.haven-ops option {
+  background-color: var(--hop-panel);
+  color: var(--hop-text);
+}
+
+@media print {
+  .haven-ops {
+    background: white !important;
+    color: black !important;
+  }
+  .hop-nav {
+    display: none !important;
+  }
+  .haven-ops .bg-white,
+  .haven-ops .bg-sand-50,
+  .haven-ops .bg-sand-100,
+  .haven-ops .hop-status,
+  .haven-ops .hop-later {
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+  }
+  .haven-ops .text-ocean-700,
+  .haven-ops .text-ocean-900,
+  .haven-ops .text-ocean-500,
+  .haven-ops h1,
+  .haven-ops h2,
+  .haven-ops p,
+  .haven-ops td,
+  .haven-ops th {
+    color: black !important;
+  }
+}

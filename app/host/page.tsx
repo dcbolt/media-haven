@@ -7,7 +7,8 @@ import { OccupancyChart, ScanStackChart, SourceMixChart } from "./analytics-char
 import { loadEmergencyTakeover } from "@/lib/takeover";
 import { supabaseAdmin } from "@/lib/supabase";
 import { portalBaseUrl } from "@/lib/tokens";
-import { familyLabel, listTvDevices } from "@/lib/tv";
+import { propertyTonightRows } from "@/lib/host-property-status";
+import { familyLabel, listTvDevices, type TvDeviceRow } from "@/lib/tv";
 import ApiForm from "./api-form";
 import StormPanel from "./storm-panel";
 
@@ -37,14 +38,13 @@ const MOCK_ROWS: ReservationRow[] = [
 /** Fleet health (ROADMAP 1.6 + S5.12): deployed TVs online right now plus
  *  the one-glance SLA numbers. A TV is online if it polled within 90s
  *  (poll interval is 10s). */
-async function loadTvFleet(): Promise<{
+function fleetFrom(devices: TvDeviceRow[]): {
   online: number;
   total: number;
   stale: number;
   occupied: number;
   vacant: number;
-} | null> {
-  const devices = await listTvDevices();
+} | null {
   const linked = devices.filter((d) => d.property_id);
   if (linked.length === 0) return null;
   const isOnline = (iso: string) =>
@@ -122,22 +122,42 @@ export default async function HostDashboard({
   if (!(await isHostAuthenticated())) redirect("/host/login");
 
   const { minted, tv, sync, syncerr, renamed } = await searchParams;
-  const [{ rows, live }, properties, fleet, takeover, intel, scans, scanSeries] =
+  const [{ rows, live }, properties, devices, takeover, intel, scans, scanSeries] =
     await Promise.all([
       loadReservations(),
       loadProperties(),
-      loadTvFleet(),
+      listTvDevices(),
       loadEmergencyTakeover(),
       loadDashboardIntel(),
       loadScanStats(),
       loadScanSeries(),
     ]);
+  const fleet = fleetFrom(devices);
+  const propertyRows = propertyTonightRows({
+    now: new Date(),
+    properties,
+    reservations: rows.map((row) => ({
+      propertyName: propertyName(row),
+      checkIn: row.check_in,
+      checkOut: row.check_out,
+    })),
+    devices: devices.map((device) => ({
+      propertyId: device.property_id,
+      lastSeen: device.last_seen,
+    })),
+    turnoverNames: intel?.sameDayTurnovers ?? [],
+  });
   const base = portalBaseUrl();
 
   return (
     <main className="mx-auto max-w-3xl p-4 pb-12 sm:p-6">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-3xl font-bold text-ocean-700">Host dashboard</h1>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ocean-500">
+            HUD
+          </p>
+          <h1 className="text-3xl font-bold text-ocean-700">Host dashboard</h1>
+        </div>
         {!live && (
           <span className="rounded-full bg-sand-100 px-3 py-1 text-sm font-semibold text-ocean-700">
             demo data — Supabase not configured
@@ -188,6 +208,61 @@ export default async function HostDashboard({
           )}
         </div>
       )}
+
+      <section className="hop-status" aria-label="Properties tonight">
+        <header>
+          <h2>Properties tonight</h2>
+          <p className="text-xs text-ocean-900/50">
+            From stays and screens already in this app
+          </p>
+        </header>
+        {propertyRows.length === 0 ? (
+          <p className="px-4 pb-4 text-sm text-ocean-900/60">No properties yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Property</th>
+                  <th>Tonight</th>
+                  <th>Screens</th>
+                  <th>Today</th>
+                </tr>
+              </thead>
+              <tbody>
+                {propertyRows.map((row) => {
+                  const uuid =
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                      row.id
+                    );
+                  return (
+                    <tr key={row.id}>
+                      <td>
+                        {uuid ? (
+                          <a href={`/host/properties/${row.id}`}>{row.name}</a>
+                        ) : (
+                          <a href="/host/properties">{row.name}</a>
+                        )}
+                      </td>
+                      <td>
+                        <span className={`hop-pill ${row.tonight.toLowerCase()}`}>
+                          {row.tonight}
+                        </span>
+                      </td>
+                      <td>
+                        {row.screensTotal === 0
+                          ? "None linked"
+                          : `${row.screensOnline}/${row.screensTotal} online`}
+                      </td>
+                      <td>{row.today}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Day-at-a-glance intel (host 2026-07-24): units, tonight's
           occupancy, arrivals/departures, flags from the Guesty sync, and a

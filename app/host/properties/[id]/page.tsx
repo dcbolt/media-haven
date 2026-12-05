@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signageName } from "@/lib/content";
+import {
+  parseDrillPane,
+  PropertyDrillTabs,
+  PropertyPaneLater,
+  LaterNote,
+} from "../../shell-ui";
 import { isHostAuthenticated } from "@/lib/host-auth";
 import { STREAMING_SERVICES } from "@/lib/streaming";
 import {
@@ -104,15 +110,40 @@ export default async function PropertyEditorPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ ok?: string; err?: string }>;
+  searchParams: Promise<{ ok?: string; err?: string; pane?: string }>;
 }) {
   if (!(await isHostAuthenticated())) redirect("/host/login");
   const { id } = await params;
   if (!UUID_RE.test(id)) redirect("/host/properties");
-  const { ok, err } = await searchParams;
+  const { ok, err, pane: paneParam } = await searchParams;
+  const pane = parseDrillPane(paneParam);
 
   const db = supabaseAdmin();
-  if (!db) redirect("/host/properties");
+  if (!db) {
+    return (
+      <main className="mx-auto max-w-4xl p-4 pb-12 sm:p-6">
+        <p className="text-sm text-ocean-900/50">
+          <Link href="/host/properties" className="font-semibold text-ocean-500">
+            Properties
+          </Link>{" "}
+          / drill-down
+        </p>
+        <h1 className="mt-1 text-2xl font-bold text-ocean-700">Property</h1>
+        <p className="mt-2 text-sm text-ocean-900/60">
+          The property editor needs the database. When Supabase is configured,
+          Overview is that same editor.
+        </p>
+        <PropertyDrillTabs id={id} pane={pane} />
+        {pane === "overview" ? (
+          <LaterNote title="Overview editor">
+            <p>Connect the database and this tab is the existing property editor.</p>
+          </LaterNote>
+        ) : (
+          <PropertyPaneLater pane={pane} />
+        )}
+      </main>
+    );
+  }
 
   // settings arrives with migration 0011; fall back gracefully until it runs.
   let property: PropertyRow | null = null;
@@ -204,6 +235,12 @@ export default async function PropertyEditorPage({
         </p>
       </header>
 
+      <PropertyDrillTabs id={property.id} pane={pane} />
+
+      {pane !== "overview" ? (
+        <PropertyPaneLater pane={pane} />
+      ) : (
+        <>
       {ok && (
         <p className="mt-4 rounded-xl bg-white p-3 font-semibold text-seafoam-500 shadow-sm">
           {OK_MESSAGES[ok] ?? "Saved."}
@@ -556,6 +593,8 @@ export default async function PropertyEditorPage({
           </div>
         </ApiForm>
       </section>
+        </>
+      )}
     </main>
   );
 }
