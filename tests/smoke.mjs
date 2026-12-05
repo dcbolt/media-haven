@@ -100,6 +100,48 @@ function check(name, pass, detail = "") {
     [
       "--experimental-strip-types",
       "--no-warnings",
+      fileURLToPath(new URL("./player-surface-freeze.mjs", import.meta.url)),
+    ],
+    { encoding: "utf8" }
+  );
+  for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+    const m = line.match(/^(PASS|FAIL)\s+(.*)$/);
+    if (m) check(`player-freeze: ${m[2]}`, m[1] === "PASS");
+  }
+  check(
+    "player-freeze smoke exit 0",
+    r.status === 0,
+    (r.stderr || r.stdout || "").slice(0, 240)
+  );
+}
+
+{
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--experimental-strip-types",
+      "--no-warnings",
+      fileURLToPath(new URL("./property-status-smoke.mjs", import.meta.url)),
+    ],
+    { encoding: "utf8" }
+  );
+  for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+    const m = line.match(/^(PASS|FAIL)\s+(.*)$/);
+    if (m) check(`property-status: ${m[2]}`, m[1] === "PASS");
+  }
+  check(
+    "property-status smoke exit 0",
+    r.status === 0,
+    (r.stderr || r.stdout || "").slice(0, 240)
+  );
+}
+
+{
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--experimental-strip-types",
+      "--no-warnings",
       fileURLToPath(
         new URL("./supabase-screensaver-enforce-smoke.mjs", import.meta.url)
       ),
@@ -1096,6 +1138,28 @@ const browser = await chromium.launch({
     signageBody.includes("Signage") &&
       (signageBody.includes("Timeline") || signageBody.includes("Supabase"))
   );
+  check(
+    "host ops shell",
+    (await page.locator(".haven-ops").count()) >= 1
+  );
+  await page.goto(`${BASE}/host`, { waitUntil: "domcontentloaded" });
+  const hud = await page.textContent("body");
+  check("properties tonight row", hud.includes("Properties tonight"));
+  check("haven ops brand", hud.includes("Haven Ops"));
+  await page.goto(`${BASE}/host/messages`, { waitUntil: "domcontentloaded" });
+  check(
+    "messages placeholder",
+    (await page.textContent("body")).includes("coming in a later PR")
+  );
+  await page.goto(
+    `${BASE}/host/properties/00000000-0000-4000-8000-000000000001?pane=signage`,
+    { waitUntil: "domcontentloaded" }
+  );
+  const drill = await page.textContent("body");
+  check(
+    "property drill-down placeholder",
+    drill.includes("Signage and TVs") && drill.includes("coming in a later PR")
+  );
   await page.close();
 }
 
@@ -1399,6 +1463,72 @@ const browser = await chromium.launch({
     );
   }
   await page.close();
+}
+
+// ---- Player routes stay outside the ops shell -------------------------
+// /tv (including class, device, property, preview), /welcome?token=, and
+// /go must not pick up .haven-ops. Middleware root rewrites stay in place.
+{
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const queries = [
+    "/tv",
+    "/tv?class=signage",
+    "/tv?device=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    "/tv?property=demo",
+    "/tv?preview=standby",
+    "/tv?preview=lastnight",
+    "/tv?class=signage&device=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&property=demo&preview=standby",
+  ];
+  for (const path of queries) {
+    await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
+    const shell = await page.locator(".haven-ops").count();
+    const crashed = (await page.locator("text=Application error").count()) > 0;
+    check(`player has no ops shell ${path}`, shell === 0 && !crashed, `shell ${shell}`);
+  }
+  await page.goto(`${BASE}/welcome?token=demo`, { waitUntil: "domcontentloaded" });
+  check(
+    "welcome has no ops shell",
+    (await page.locator(".haven-ops").count()) === 0
+  );
+  const go = await page.request.get(`${BASE}/go/story`, { maxRedirects: 0 });
+  const goBody = await go.text();
+  check(
+    "go redirect unchanged and has no ops shell",
+    [301, 302, 307, 308].includes(go.status()) && !goBody.includes("haven-ops"),
+    `status ${go.status()}`
+  );
+  const media = await page.request.get(`${BASE}/`, {
+    headers: { host: "media.thefloridahavens.com" },
+    maxRedirects: 0,
+  });
+  check(
+    "media.<brand>/ still rewrites toward host",
+    [200, 307].includes(media.status()),
+    `status ${media.status()}`
+  );
+  const tvRoot = await page.request.get(`${BASE}/?class=signage&preview=standby`, {
+    headers: { host: "tv.thefloridahavens.com" },
+    maxRedirects: 0,
+  });
+  const tvHtml = await tvRoot.text();
+  check(
+    "tv.<brand>/ rewrite stays on the player",
+    tvRoot.status() === 200 &&
+      tvHtml.includes("app/tv") &&
+      !tvHtml.includes('data-shell="haven-ops"'),
+    `status ${tvRoot.status()}`
+  );
+  const hostRoot = await page.request.get(`${BASE}/`, {
+    headers: { host: "host.thefloridahavens.com" },
+    maxRedirects: 0,
+  });
+  check(
+    "host.<brand>/ still rewrites toward host",
+    [200, 307].includes(hostRoot.status()),
+    `status ${hostRoot.status()}`
+  );
+  await ctx.close();
 }
 
 // ---- Host analytics charts (#138) -------------------------------------

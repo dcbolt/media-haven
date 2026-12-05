@@ -18,7 +18,10 @@ import type { ScanSeries } from "@/lib/qr-track";
  * nights step darker). Text always wears ink tokens, never series color.
  */
 
-const INK = "#12333f"; // ocean-900
+/* Foam ink: these charts render on the dark HAVEN-OPS shell. Series hues
+   below are unchanged; occupancy bars step lighter so they separate from
+   the panel. */
+const INK = "#c8d6df";
 
 const STACK_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"];
 
@@ -88,7 +91,7 @@ export function OccupancyChart({
           y1={top + plotH - (n / max) * plotH}
           y2={top + plotH - (n / max) * plotH}
           stroke={INK}
-          strokeOpacity={0.07}
+          strokeOpacity={0.18}
         />
       ))}
       {data.map((d, i) => {
@@ -100,7 +103,7 @@ export function OccupancyChart({
             {d.occupied > 0 && (
               <path
                 d={topRoundedColumn(x, top + plotH - h, barW, h)}
-                fill={full ? "#1d5468" : "#2e7d9a"}
+                fill={full ? "#8ed7c6" : "#6cb4d6"}
               />
             )}
             <text
@@ -164,7 +167,7 @@ export function ScanStackChart({ data }: { data: ScanSeries }) {
             y1={top + plotH - f * plotH}
             y2={top + plotH - f * plotH}
             stroke={INK}
-            strokeOpacity={0.07}
+            strokeOpacity={0.18}
           />
         ))}
         {data.dates.map((date, i) => {
