@@ -310,7 +310,7 @@ export default async function HostDashboard({
                   </li>
                 ))}
                 {intel.inquiries.map((s) => (
-                  <li key={`q-${s.property}-${s.guest}-${s.checkIn}`} className="flex gap-2">
+                  <li key={s.id} className="flex gap-2">
                     <span className="font-bold text-sky-600">?</span>
                     <span>
                       Inquiry: <span className="font-semibold">{s.guest}</span>{" "}

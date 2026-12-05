@@ -30,8 +30,8 @@ export interface DashboardIntel {
   checkOutsToday: StayBrief[];
   /** Property names with a checkout AND a check-in today — cleaning crunch. */
   sameDayTurnovers: string[];
-  /** Every open Guesty inquiry (status "inquiry", checkout still ahead). Length is the count. */
-  inquiries: StayBrief[];
+  /** Inquiry rows (status "inquiry", checkout today or later). No app cap; the server row limit is the only bound. */
+  inquiries: InquiryBrief[];
   /** Bookings that appeared in the last 24h. */
   newBookings: StayBrief[];
   /** Next 14 days: how many of the villas are booked each night. */
@@ -39,6 +39,11 @@ export interface DashboardIntel {
   /** Booking source mix over the calendar window (recent + upcoming),
    *  same platform buckets as the multi-calendar's colors. */
   sourceMix: { platform: BookingPlatform; count: number }[];
+}
+
+/** One inquiry row. `id` is the reservation row id, used as the list key. */
+export interface InquiryBrief extends StayBrief {
+  id: string;
 }
 
 interface ResRow {
@@ -54,8 +59,10 @@ function ymd(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-export async function loadDashboardIntel(): Promise<DashboardIntel | null> {
-  const db = supabaseAdmin();
+export async function loadDashboardIntel(
+  injected?: NonNullable<ReturnType<typeof supabaseAdmin>> | null,
+): Promise<DashboardIntel | null> {
+  const db = injected === undefined ? supabaseAdmin() : injected;
   if (!db) return null;
 
   const today = ymd(new Date());
@@ -83,7 +90,7 @@ export async function loadDashboardIntel(): Promise<DashboardIntel | null> {
         .lte("check_in", stripEnd),
       db
         .from("reservations")
-        .select("property_id, guest_first_name, check_in, check_out, status")
+        .select("id, property_id, guest_first_name, check_in, check_out, status")
         .eq("status", "inquiry")
         .gte("check_out", today)
         .order("check_in"),
@@ -184,7 +191,10 @@ export async function loadDashboardIntel(): Promise<DashboardIntel | null> {
     checkInsToday,
     checkOutsToday,
     sameDayTurnovers,
-    inquiries: ((inqRaw ?? []) as ResRow[]).map(brief),
+    inquiries: ((inqRaw ?? []) as Array<ResRow & { id: string }>).map((r) => ({
+      ...brief(r),
+      id: r.id,
+    })),
     newBookings,
     occupancy,
     sourceMix,
