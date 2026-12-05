@@ -30,7 +30,7 @@ export interface DashboardIntel {
   checkOutsToday: StayBrief[];
   /** Property names with a checkout AND a check-in today — cleaning crunch. */
   sameDayTurnovers: string[];
-  /** Pending inquiries on upcoming dates (Guesty status "inquiry"). */
+  /** Every open Guesty inquiry (status "inquiry", checkout still ahead). Length is the count. */
   inquiries: StayBrief[];
   /** Bookings that appeared in the last 24h. */
   newBookings: StayBrief[];
@@ -86,8 +86,7 @@ export async function loadDashboardIntel(): Promise<DashboardIntel | null> {
         .select("property_id, guest_first_name, check_in, check_out, status")
         .eq("status", "inquiry")
         .gte("check_out", today)
-        .order("check_in")
-        .limit(8),
+        .order("check_in"),
       db
         .from("reservations")
         .select("guesty_id")
