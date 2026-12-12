@@ -336,6 +336,116 @@
   color: var(--hop-coral-500);
 }
 
+.hop-card {
+  margin-top: 1rem;
+  border: 1px solid var(--hop-line);
+  border-radius: var(--hop-radius);
+  background: var(--hop-panel);
+  padding: 1rem 1.1rem;
+  box-shadow: var(--hop-shadow);
+}
+
+.grid > .hop-card,
+.hop-board .hop-card,
+ul > li.hop-card {
+  margin-top: 0;
+}
+
+.hop-card h2,
+.hop-card h3 {
+  color: var(--hop-text);
+  font-weight: 700;
+}
+
+.hop-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.hop-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--hop-dim);
+}
+
+.hop-filters label.hop-check {
+  flex-direction: row;
+  align-items: center;
+  padding-bottom: 0.4rem;
+}
+
+.hop-board {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.hop-col {
+  border: 1px solid var(--hop-line);
+  border-radius: var(--hop-radius);
+  background: rgba(14, 26, 36, 0.35);
+  padding: 0.75rem;
+}
+
+.hop-col h2 {
+  color: var(--hop-text);
+}
+
+.hop-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.hop-strip span {
+  min-width: 1.6rem;
+  border-radius: 0.4rem;
+  padding: 0.15rem 0.25rem;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.hop-strip span.open {
+  background: rgba(98, 184, 166, 0.16);
+  color: var(--hop-seaglass-600);
+}
+
+.hop-strip span.stay {
+  background: rgba(108, 180, 214, 0.16);
+  color: var(--hop-ocean-500);
+}
+
+.hop-photo img {
+  max-height: 10rem;
+  width: 100%;
+  object-fit: cover;
+  border-radius: 0.8rem;
+}
+
+.hop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+
+.hop-actions form {
+  display: inline;
+}
+
+.hop-actions button[disabled] {
+  background: var(--hop-ocean-600);
+  color: white;
+  opacity: 1;
+}
+
 @media (min-width: 1024px) {
   .hop-shell {
     display: flex;
@@ -359,6 +469,10 @@
   .hop-brand {
     margin: 0 0 0.75rem;
     padding: 0.2rem 0.55rem;
+  }
+
+  .hop-board {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .hop-preview,

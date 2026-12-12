@@ -142,6 +142,27 @@ function check(name, pass, detail = "") {
     [
       "--experimental-strip-types",
       "--no-warnings",
+      fileURLToPath(new URL("./ops-maintenance-smoke.mjs", import.meta.url)),
+    ],
+    { encoding: "utf8" }
+  );
+  for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+    const m = line.match(/^(PASS|FAIL)\s+(.*)$/);
+    if (m) check(`ops-maintenance: ${m[2]}`, m[1] === "PASS");
+  }
+  check(
+    "ops-maintenance smoke exit 0",
+    r.status === 0,
+    (r.stderr || r.stdout || "").slice(0, 400)
+  );
+}
+
+{
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--experimental-strip-types",
+      "--no-warnings",
       fileURLToPath(
         new URL("./supabase-screensaver-enforce-smoke.mjs", import.meta.url)
       ),
@@ -1146,6 +1167,7 @@ const browser = await chromium.launch({
   const hud = await page.textContent("body");
   check("properties tonight row", hud.includes("Properties tonight"));
   check("haven ops brand", hud.includes("Haven Ops"));
+  check("open maintenance strip", hud.includes("Open maintenance") && hud.includes("Ops board"));
   await page.goto(`${BASE}/host/messages`, { waitUntil: "domcontentloaded" });
   check(
     "messages placeholder",
@@ -1159,6 +1181,43 @@ const browser = await chromium.launch({
   check(
     "property drill-down placeholder",
     drill.includes("Signage and TVs") && drill.includes("coming in a later PR")
+  );
+  await page.goto(`${BASE}/host/ops`, { waitUntil: "domcontentloaded" });
+  const opsBody = await page.textContent("body");
+  check(
+    "ops board renders",
+    opsBody.includes("Ops board") && opsBody.includes("Maintenance by trade")
+  );
+  check("ops board has no phone number", !/\d{3}-\d{3}-\d{4}/.test(opsBody));
+  await page.goto(`${BASE}/host/ops/tasks`, { waitUntil: "domcontentloaded" });
+  const taskBody = await page.textContent("body");
+  check("task board renders", taskBody.includes("Take a photo") && taskBody.includes("Filter"));
+  check(
+    "phone photo hook",
+    (await page.locator("[data-photo-hook='phone']").count()) === 1
+  );
+  await page.goto(`${BASE}/host/ops/directory`, { waitUntil: "domcontentloaded" });
+  const dirBody = await page.textContent("body");
+  check(
+    "vendor directory renders",
+    dirBody.includes("Vendor directory") && dirBody.includes("Add a vendor")
+  );
+  check("empty directory has no phone number", !/\d{3}-\d{3}-\d{4}/.test(dirBody));
+  await page.goto(`${BASE}/host/turnover`, { waitUntil: "domcontentloaded" });
+  check(
+    "turnover checklist remains",
+    (await page.textContent("body")).includes("Turnover media wipe")
+  );
+  await page.goto(
+    `${BASE}/host/properties/00000000-0000-4000-8000-000000000001?pane=maintenance`,
+    { waitUntil: "domcontentloaded" }
+  );
+  const maint = await page.textContent("body");
+  check(
+    "property maintenance tab",
+    maint.includes("Turnover checklist") &&
+      maint.includes("No tasks for this property yet.") &&
+      !maint.includes("coming in a later PR")
   );
   await page.close();
 }
@@ -1256,6 +1315,11 @@ const browser = await chromium.launch({
     ["media rotation", "post", "/api/host/media/rotation"],
     ["host users", "get", "/api/host/users"],
     ["device action", "post", "/api/host/device-action"],
+    ["ops tasks", "get", "/api/host/ops/tasks"],
+    ["ops tasks write", "post", "/api/host/ops/tasks"],
+    ["ops summary", "get", "/api/host/ops/summary"],
+    ["ops directory", "get", "/api/host/ops/directory"],
+    ["ops directory write", "post", "/api/host/ops/directory"],
   ]) {
     const res =
       method === "get"

@@ -17,6 +17,9 @@ const GROUPS = [
   { href: "/host/signage", label: "Signage" },
   { href: "/host/messages", label: "Messages and Alerts" },
   { href: "/host/turnover", label: "Maintenance", hint: "Turnover" },
+  { href: "/host/ops", label: "Ops board", exact: true },
+  { href: "/host/ops/tasks", label: "Tasks" },
+  { href: "/host/ops/directory", label: "Directory" },
   { href: "/host/media", label: "Media" },
   { href: "/host/users", label: "Users" },
 ];

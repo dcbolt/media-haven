@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isHostAuthenticated } from "@/lib/host-auth";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -42,7 +43,12 @@ export default async function TurnoverPage({
       <p className="mt-2 text-ocean-900/70">
         Run this at every turnover. Guest logins are cleared by hand — the
         guide promises &quot;we clear logins after checkout,&quot; and this
-        checklist is that promise.
+        checklist is that promise. Maintenance tasks and the vendor directory
+        are on the{" "}
+        <Link href="/host/ops" className="font-semibold text-ocean-500">
+          ops board
+        </Link>
+        .
       </p>
 
       {ok && (
