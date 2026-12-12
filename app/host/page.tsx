@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signageName } from "@/lib/content";
 import { isHostAuthenticated } from "@/lib/host-auth";
@@ -8,6 +9,7 @@ import { loadEmergencyTakeover } from "@/lib/takeover";
 import { supabaseAdmin } from "@/lib/supabase";
 import { portalBaseUrl } from "@/lib/tokens";
 import { propertyTonightRows } from "@/lib/host-property-status";
+import { listOpsTasks } from "@/lib/ops-maintenance-store";
 import { familyLabel, listTvDevices, type TvDeviceRow } from "@/lib/tv";
 import ApiForm from "./api-form";
 import StormPanel from "./storm-panel";
@@ -122,7 +124,7 @@ export default async function HostDashboard({
   if (!(await isHostAuthenticated())) redirect("/host/login");
 
   const { minted, tv, sync, syncerr, renamed } = await searchParams;
-  const [{ rows, live }, properties, devices, takeover, intel, scans, scanSeries] =
+  const [{ rows, live }, properties, devices, takeover, intel, scans, scanSeries, opsTasks] =
     await Promise.all([
       loadReservations(),
       loadProperties(),
@@ -131,7 +133,9 @@ export default async function HostDashboard({
       loadDashboardIntel(),
       loadScanStats(),
       loadScanSeries(),
+      listOpsTasks(),
     ]);
+  const openMaintenance = opsTasks.filter((task) => task.status !== "done").length;
   const fleet = fleetFrom(devices);
   const propertyRows = propertyTonightRows({
     now: new Date(),
@@ -241,7 +245,7 @@ export default async function HostDashboard({
                         {uuid ? (
                           <a href={`/host/properties/${row.id}`}>{row.name}</a>
                         ) : (
-                          <a href="/host/properties">{row.name}</a>
+                          <Link href="/host/properties">{row.name}</Link>
                         )}
                       </td>
                       <td>
@@ -262,6 +266,25 @@ export default async function HostDashboard({
             </table>
           </div>
         )}
+      </section>
+
+      <section className="hop-status" aria-label="Open maintenance">
+        <header>
+          <h2>Open maintenance</h2>
+          <p className="text-xs text-ocean-900/50">
+            <Link href="/host/ops" className="font-semibold text-ocean-500">
+              Ops board
+            </Link>
+          </p>
+        </header>
+        <p className="px-4 pb-4 text-sm text-ocean-900/60">
+          {openMaintenance === 0
+            ? "No open tasks."
+            : `${openMaintenance} open ${openMaintenance === 1 ? "task" : "tasks"}.`}{" "}
+          <Link href="/host/ops/tasks" className="font-semibold text-ocean-500">
+            Task board
+          </Link>
+        </p>
       </section>
 
       {/* Day-at-a-glance intel (host 2026-07-24): units, tonight's
