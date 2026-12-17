@@ -1,5 +1,9 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+
 type Props = {
   label: string;
   disabled: boolean;
@@ -7,6 +11,8 @@ type Props = {
   title?: string;
   onClick?: () => void;
   type?: "button" | "submit";
+  busy?: boolean;
+  icon?: LucideIcon;
 };
 
 const WAITING_TOOLTIP = "Waiting on node control path";
@@ -18,10 +24,12 @@ export default function DeviceControlButton({
   title,
   onClick,
   type = "button",
+  busy = false,
+  icon: Icon,
 }: Props) {
   const tooltip = disabled ? title ?? WAITING_TOOLTIP : title;
   const base =
-    "rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition";
+    "inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition";
   const styles =
     variant === "primary"
       ? "border-ocean-700 bg-ocean-700 text-white"
@@ -32,11 +40,20 @@ export default function DeviceControlButton({
   return (
     <button
       type={type}
-      disabled={disabled}
+      disabled={disabled || busy}
       title={tooltip}
       onClick={onClick}
-      className={`${base} ${styles} disabled:cursor-not-allowed disabled:opacity-45`}
+      className={cn(
+        base,
+        styles,
+        "disabled:cursor-not-allowed disabled:opacity-45"
+      )}
     >
+      {busy ? (
+        <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+      ) : Icon ? (
+        <Icon className="size-3.5 shrink-0" aria-hidden />
+      ) : null}
       {label}
     </button>
   );
