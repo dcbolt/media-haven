@@ -77,18 +77,8 @@ export function activeTakeover(
 export async function loadEmergencyTakeover(
   orgId: string = FLORIDA_HAVENS_ORG_ID
 ): Promise<EmergencyTakeover | null> {
-  const db = supabaseAdmin();
-  if (!db) return null;
-  const { data, error } = await db
-    .from("orgs")
-    .select("settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  if (error || !data) return null;
-  const settings =
-    data.settings && typeof data.settings === "object"
-      ? (data.settings as Record<string, unknown>)
-      : {};
+  const { loadOrgSettingsReadCache } = await import("./org-settings-read-cache.ts");
+  const settings = await loadOrgSettingsReadCache(orgId);
   return activeTakeover(settings.emergencyTakeover);
 }
 

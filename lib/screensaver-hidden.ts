@@ -9,6 +9,7 @@ import {
   filterOutHiddenScreensavers,
   sanitizeScreensaverHiddenUrlList,
 } from "./screensaver-rotation-utils.ts";
+import { invalidateOrgSettingsReadCache } from "./org-settings-read-cache.ts";
 import { supabaseAdmin } from "./supabase.ts";
 
 export { filterOutHiddenScreensavers } from "./screensaver-rotation-utils.ts";
@@ -20,38 +21,17 @@ export {
 } from "./screensaver-hidden-cas.ts";
 
 const SETTINGS_KEY = "screensaverHiddenUrls";
-const CACHE_TTL_MS = 60_000;
-
-let cache: { at: number; urls: Set<string> } | null = null;
 
 export function invalidateScreensaverHiddenCache(): void {
-  cache = null;
+  invalidateOrgSettingsReadCache(getFloridaHavensOrgId());
 }
 
 export async function loadScreensaverHiddenUrls(
   orgId: string = getFloridaHavensOrgId()
 ): Promise<Set<string>> {
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) {
-    return cache.urls;
-  }
-  const db = supabaseAdmin();
-  if (!db) {
-    cache = { at: Date.now(), urls: new Set() };
-    return cache.urls;
-  }
-  const { data, error } = await db
-    .from("orgs")
-    .select("settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  if (error || !data?.settings || typeof data.settings !== "object") {
-    cache = { at: Date.now(), urls: new Set() };
-    return cache.urls;
-  }
-  const settings = data.settings as Record<string, unknown>;
-  const urls = new Set(sanitizeScreensaverHiddenUrlList(settings[SETTINGS_KEY]));
-  cache = { at: Date.now(), urls };
-  return urls;
+  const { loadOrgSettingsReadCache } = await import("./org-settings-read-cache.ts");
+  const settings = await loadOrgSettingsReadCache(orgId);
+  return new Set(sanitizeScreensaverHiddenUrlList(settings[SETTINGS_KEY]));
 }
 
 export async function hideScreensaverUrl(

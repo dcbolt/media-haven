@@ -48,18 +48,8 @@ export async function getDeviceReloadAt(
   orgId: string = FLORIDA_HAVENS_ORG_ID
 ): Promise<string | null> {
   if (!UUID_RE.test(deviceId)) return null;
-  const db = supabaseAdmin();
-  if (!db) return null;
-  const { data } = await db
-    .from("orgs")
-    .select("settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  if (!data) return null;
-  const settings =
-    data.settings && typeof data.settings === "object"
-      ? (data.settings as Record<string, unknown>)
-      : {};
+  const { loadOrgSettingsReadCache } = await import("./org-settings-read-cache.ts");
+  const settings = await loadOrgSettingsReadCache(orgId);
   const map = sanitizeMap(settings.deviceReloads);
   const at = map[deviceId]?.at;
   if (!at) return null;

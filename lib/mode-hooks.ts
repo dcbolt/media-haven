@@ -86,18 +86,8 @@ export function sanitizeModeHookState(raw: unknown): ModeHookState | null {
 export async function loadModeHooks(
   orgId: string = FLORIDA_HAVENS_ORG_ID
 ): Promise<ModeHooks> {
-  const db = supabaseAdmin();
-  if (!db) return { ...DEFAULT_HOOKS };
-  const { data } = await db
-    .from("orgs")
-    .select("settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  if (!data) return { ...DEFAULT_HOOKS };
-  const settings =
-    data.settings && typeof data.settings === "object"
-      ? (data.settings as Record<string, unknown>)
-      : {};
+  const { loadOrgSettingsReadCache } = await import("./org-settings-read-cache.ts");
+  const settings = await loadOrgSettingsReadCache(orgId);
   return sanitizeModeHooks(settings.modeHooks);
 }
 

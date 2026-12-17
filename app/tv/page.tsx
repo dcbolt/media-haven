@@ -86,6 +86,8 @@ import {
 // 10s: hosts relink TVs between properties during turnovers and expect the
 // switch to feel immediate (was 30s; state builds are cheap + budgeted).
 const POLL_MS = 10_000;
+/** When /api/tv/state returns 5xx, back off so a saturated DB is not hammered every 10s. */
+const POLL_MS_MAX = 120_000;
 // Browsers degrade over multi-day runs; the signage industry's standard fix
 // is a scheduled full reload. Per ROADMAP 1.7 we reload at ~4am local (the
 // quietest hour, nobody watching) with a few minutes of per-load jitter so a
@@ -248,6 +250,7 @@ export default function TvApp() {
   }, [thumbMode]);
 
   const failedPolls = useRef(0);
+  const pollBackoffMs = useRef(POLL_MS);
   const deploySha = useRef<string | null>(null);
   // Path C: one-shot launch per command id (sessionStorage survives intent return).
   const handledCommands = useRef<Set<string>>(new Set());
@@ -365,6 +368,7 @@ export default function TvApp() {
         });
         const next = polled;
         failedPolls.current = 0;
+        pollBackoffMs.current = POLL_MS;
         onTvStatePollSuccess();
         setOfflineReconnecting(false);
         if ((next.mode === "demo" || next.mode === "active") && !previewProperty) {
@@ -373,10 +377,26 @@ export default function TvApp() {
         return;
       }
       failedPolls.current++;
+      pollBackoffMs.current = Math.min(
+        POLL_MS_MAX,
+        Math.max(
+          POLL_MS,
+          Math.floor(pollBackoffMs.current * 1.6) +
+            Math.floor(Math.random() * 2000)
+        )
+      );
       setOfflineReconnecting(true);
     } catch {
       // keep showing the last good state; TVs must never show an error page
       failedPolls.current++;
+      pollBackoffMs.current = Math.min(
+        POLL_MS_MAX,
+        Math.max(
+          POLL_MS,
+          Math.floor(pollBackoffMs.current * 1.6) +
+            Math.floor(Math.random() * 2000)
+        )
+      );
       setOfflineReconnecting(true);
     }
     if (failedPolls.current >= MAX_FAILED_POLLS && !previewProperty) {
@@ -405,10 +425,24 @@ export default function TvApp() {
   }, [retainSig, thumbMode]);
 
   useEffect(() => {
-    poll();
-    if (thumbMode) return; // thumbnails: one fetch, no reload/poll loops
-    const t = setInterval(poll, POLL_MS);
-    return () => clearInterval(t);
+    if (thumbMode) {
+      void poll(); // ?property= / ?slide= — one fetch, no interval
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      void poll().finally(() => {
+        if (!cancelled) {
+          timer = setTimeout(schedule, pollBackoffMs.current);
+        }
+      });
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
   }, [poll, thumbMode]);
 
   useEffect(() => {
