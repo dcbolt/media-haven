@@ -22,6 +22,9 @@ const {
   resetOrgSettingsVersionProbeForTests,
   patchOrgSettingsMutate,
 } = await import("../lib/org-settings-cas.ts");
+const { invalidateOrgSettingsReadCache } = await import(
+  "../lib/org-settings-read-cache.ts"
+);
 const { patchHiddenUrlsMutate: patchHidden } = await import(
   "../lib/screensaver-hidden-cas.ts"
 );
@@ -77,6 +80,7 @@ async function resetProdLikeSettings(extra = {}) {
   delete settings.screensaverHiddenUrls;
   const { error } = await client.from("orgs").update({ settings }).eq("id", ORG);
   if (error) throw new Error(error.message);
+  invalidateOrgSettingsReadCache(ORG);
   return settings;
 }
 
@@ -344,6 +348,7 @@ check(
 
 {
   await resetProdLikeSettings();
+  invalidateOrgSettingsReadCache(ORG);
   execPg(`update orgs set version = 0 where id = '${ORG}'`);
   let stopHammer = false;
   const hammer = (async () => {
