@@ -210,6 +210,11 @@ export async function upsertMediaMeta(
     .eq("id", orgId);
   if (writeErr) return { ok: false, error: writeErr.message };
 
+  const { invalidateOrgSettingsReadCache } = await import(
+    "./org-settings-read-cache.ts"
+  );
+  invalidateOrgSettingsReadCache(orgId);
+
   return { ok: true, entry: map[url] ?? null };
 }
 
