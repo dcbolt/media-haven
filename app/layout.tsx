@@ -5,6 +5,7 @@ import {
   TV_BLANK_PAINT_CRITICAL_CSS,
 } from "@/lib/tv-blank-paint";
 import "./globals.css";
+import { Toaster } from "@/components/ui/sonner";
 
 /* Brand typography mirrors www.thefloridahavens.com (Wix): Cormorant
  * Garamond for display serif, Avenir Light for body. Avenir isn't freely
@@ -101,6 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         style={{ backgroundColor: TV_BLANK_PAINT_BG }}
       >
         {children}
+        <Toaster />
       </body>
     </html>
   );

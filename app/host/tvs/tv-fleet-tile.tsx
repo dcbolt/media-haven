@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { signageName } from "@/lib/content";
 import type { NowPlaying } from "@/lib/tv-now-playing";
 import type { TvDeviceRow } from "@/lib/tv";
@@ -118,8 +119,18 @@ export default function TvFleetTile({
           >
             {nowLine}
           </p>
-          <p className="text-xs font-semibold text-ocean-500">
-            {open ? "Hide controls ▲" : "Manage TV ▼"}
+          <p className="flex items-center gap-1 text-xs font-semibold text-ocean-500">
+            {open ? (
+              <>
+                Hide controls
+                <ChevronUp className="size-3.5 shrink-0" aria-hidden />
+              </>
+            ) : (
+              <>
+                Manage TV
+                <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+              </>
+            )}
           </p>
         </div>
       </button>

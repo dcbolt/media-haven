@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Pause, Users, VolumeX } from "lucide-react";
 import {
   SONOS_DAY_MAX_VOLUME,
   SONOS_OUTDOOR_QUIET_MAX_VOLUME,
@@ -10,6 +11,7 @@ import {
   sonosVolumeCap,
 } from "@/lib/sonos-policy";
 import DeviceControlButton from "./device-control-button";
+import { useHostDeviceAction } from "./use-host-device-action";
 
 type SpeakerRow = {
   id: string;
@@ -66,14 +68,34 @@ const FIXTURE_SPEAKERS: SpeakerRow[] = [
   },
 ];
 
+/** First fixture row id — Sonos inventory sync will replace when live. */
+const SONOS_FLEET_PROXY_ID = FIXTURE_SPEAKERS[0]!.id;
+
 export default function AudioBand({
   nodeControlEnabled,
 }: {
   nodeControlEnabled: boolean;
 }) {
   const [confirmPause, setConfirmPause] = useState(false);
+  const { run, pending } = useHostDeviceAction();
   const now = new Date();
   const quiet = isSonosQuietHours(now);
+
+  async function sonosAction(action: string, params?: Record<string, unknown>) {
+    const { status } = await run({
+      deviceKind: "sonos",
+      deviceId: SONOS_FLEET_PROXY_ID,
+      action,
+      params,
+      confirmStreamingAcknowledged: confirmPause ? true : undefined,
+    });
+    if (status === 409) {
+      setConfirmPause(true);
+    }
+    if (status === 202) {
+      setConfirmPause(false);
+    }
+  }
 
   return (
     <section id="audio" className="scroll-mt-6">
@@ -132,22 +154,39 @@ export default function AudioBand({
             <DeviceControlButton
               label="Pause all"
               disabled={!nodeControlEnabled}
-              onClick={() => setConfirmPause(true)}
+              icon={Pause}
+              busy={pending}
+              onClick={() => {
+                if (!confirmPause) {
+                  setConfirmPause(true);
+                  return;
+                }
+                void sonosAction("pause_all");
+              }}
             />
             <DeviceControlButton
               label="Group living rooms"
               disabled={!nodeControlEnabled}
+              icon={Users}
+              busy={pending}
+              onClick={() => void sonosAction("group")}
             />
             <DeviceControlButton
               label="Mute outdoor"
               disabled={!nodeControlEnabled}
               variant="danger"
+              icon={VolumeX}
+              busy={pending}
+              onClick={() =>
+                void sonosAction("mute", { zone: "outdoor" })
+              }
             />
           </div>
           {confirmPause && (
             <p className="rounded-lg border border-dashed border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
               If a house is occupied and Sonos is playing, confirm before pause
               or regroup (shows what&apos;s playing when live state is wired).
+              Tap Pause all again to dispatch.
             </p>
           )}
         </div>
