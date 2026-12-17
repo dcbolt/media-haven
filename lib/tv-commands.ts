@@ -16,6 +16,14 @@ const TTL_MS = 60_000;
 const RATE_WINDOW_MS = 10 * 60_000;
 const RATE_MAX = 5;
 const ONLINE_MS = 2 * 60_000;
+/** Per property: expire sweep is shared across all TVs on that property. */
+export const EXPIRE_STALE_COMMANDS_THROTTLE_MS = 30_000;
+
+const lastExpireSweepByProperty = new Map<string, number>();
+
+export function resetExpireStaleCommandsThrottleForTests(): void {
+  lastExpireSweepByProperty.clear();
+}
 
 export type TvCommandStatus =
   | "pending"
@@ -48,6 +56,10 @@ function serviceBySlug(slug: string) {
  * past expires_at so the table doesn't accumulate claimed forever.
  */
 export async function expireStaleCommands(propertyId: string): Promise<void> {
+  const tick = Date.now();
+  const last = lastExpireSweepByProperty.get(propertyId) ?? 0;
+  if (tick - last < EXPIRE_STALE_COMMANDS_THROTTLE_MS) return;
+  lastExpireSweepByProperty.set(propertyId, tick);
   const db = supabaseAdmin();
   if (!db) return;
   const now = new Date().toISOString();

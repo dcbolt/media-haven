@@ -13,6 +13,7 @@ import {
   HIDDEN_URLS_TOO_MANY_MESSAGE,
   settingsJsonbTextCasFilter,
 } from "./screensaver-hidden-cas-legacy.ts";
+import { invalidateOrgSettingsReadCache } from "./org-settings-read-cache.ts";
 
 export {
   canonicalJsonbText,
@@ -188,6 +189,7 @@ export async function patchOrgSettingsMutate(
         return { ok: false, error: gatewayFailureMessage(writeErr) };
       }
       if (updated && updated.length > 0) {
+        invalidateOrgSettingsReadCache(orgId);
         return { ok: true };
       }
       continue;
@@ -204,6 +206,7 @@ export async function patchOrgSettingsMutate(
       return { ok: false, error: gatewayFailureMessage(writeErr) };
     }
     if (updated && updated.length > 0) {
+      invalidateOrgSettingsReadCache(orgId);
       return { ok: true };
     }
   }

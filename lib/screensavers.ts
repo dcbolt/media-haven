@@ -80,11 +80,30 @@ async function repoScreensavers(): Promise<ScreensaverAsset[]> {
   }
 }
 
+const STORAGE_LIST_TTL_MS = 60_000;
+const storageListCache = new Map<
+  string,
+  { at: number; assets: ScreensaverAsset[] }
+>();
+
+export function invalidateStorageScreensaverListCache(): void {
+  storageListCache.clear();
+}
+
+function storageListCacheKey(propertyId: string | null): string {
+  return propertyId ?? "__global__";
+}
+
 async function storageScreensavers(
   propertyId: string | null
 ): Promise<ScreensaverAsset[]> {
   const db = supabaseAdmin();
   if (!db) return [];
+  const cacheKey = storageListCacheKey(propertyId);
+  const hit = storageListCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < STORAGE_LIST_TTL_MS) {
+    return hit.assets;
+  }
   const prefixes = propertyId ? ["shared", propertyId] : ["shared"];
   const assets: ScreensaverAsset[] = [];
   const pageSize = 100;
@@ -148,6 +167,7 @@ async function storageScreensavers(
       cursor = data.nextCursor;
     }
   }
+  storageListCache.set(cacheKey, { at: Date.now(), assets });
   return assets;
 }
 

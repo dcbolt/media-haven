@@ -275,12 +275,14 @@ export function signagePlaylist(raw: unknown): SignagePlaylist | null {
  */
 export async function resolveGuestPlaylist(
   propertyId: string,
-  propertyPlaylistRaw: unknown
+  propertyPlaylistRaw: unknown,
+  mediaMeta?: Awaited<ReturnType<typeof loadMediaMeta>>
 ): Promise<SignagePlaylist | null> {
   const campaigns = await loadCampaigns();
   const active = pickActiveCampaign(campaigns, propertyId);
   const pl = active ? active.playlist : signagePlaylist(propertyPlaylistRaw);
-  return filterPlaylistForTvRotation(pl, await loadMediaMeta());
+  const meta = mediaMeta ?? (await loadMediaMeta());
+  return filterPlaylistForTvRotation(pl, meta);
 }
 
 /**
@@ -919,6 +921,7 @@ export async function propertyTvState(
   // is accurate, not just graceful.
   const weatherLat = property.latitude ?? MELBOURNE_BEACH.lat;
   const weatherLon = property.longitude ?? MELBOURNE_BEACH.lon;
+  const orgMediaMeta = await loadMediaMeta();
   const [launches, tides, screensavers, weatherSun, forecast] =
     await Promise.all([
       feedOn("launches")
@@ -999,12 +1002,13 @@ export async function propertyTvState(
       // playlist without rewriting it (publish history stays clean).
       playlist: await resolveGuestPlaylist(
         propertyId,
-        property.settings?.playlist
+        property.settings?.playlist,
+        orgMediaMeta
       ),
       takeover: await loadEmergencyTakeover(),
       vacantPlaylist: await filterPlaylistForTvRotation(
         signagePlaylist(property.settings?.vacantPlaylist),
-        await loadMediaMeta()
+        orgMediaMeta
       ),
       nextYear: current
         ? await within(

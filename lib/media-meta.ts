@@ -144,18 +144,8 @@ export function isMediaCurrentlyValid(
 export async function loadMediaMeta(
   orgId: string = FLORIDA_HAVENS_ORG_ID
 ): Promise<MediaMetaMap> {
-  const db = supabaseAdmin();
-  if (!db) return {};
-  const { data, error } = await db
-    .from("orgs")
-    .select("settings")
-    .eq("id", orgId)
-    .maybeSingle();
-  if (error || !data) return {};
-  const settings =
-    data.settings && typeof data.settings === "object"
-      ? (data.settings as Record<string, unknown>)
-      : {};
+  const { loadOrgSettingsReadCache } = await import("./org-settings-read-cache.ts");
+  const settings = await loadOrgSettingsReadCache(orgId);
   return sanitizeMediaMetaMap(settings.mediaMeta);
 }
 
@@ -219,6 +209,11 @@ export async function upsertMediaMeta(
     .update({ settings: nextSettings })
     .eq("id", orgId);
   if (writeErr) return { ok: false, error: writeErr.message };
+
+  const { invalidateOrgSettingsReadCache } = await import(
+    "./org-settings-read-cache.ts"
+  );
+  invalidateOrgSettingsReadCache(orgId);
 
   return { ok: true, entry: map[url] ?? null };
 }
