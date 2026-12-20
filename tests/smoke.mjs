@@ -474,6 +474,36 @@ if (existsSync(guestySyncFixture)) {
 }
 
 {
+  const hostInquiryList = fileURLToPath(
+    new URL("./host-inquiry-list-smoke.mjs", import.meta.url)
+  );
+  const inquiryEnv = { ...process.env };
+  delete inquiryEnv.NEXT_PUBLIC_SUPABASE_URL;
+  delete inquiryEnv.SUPABASE_URL;
+  delete inquiryEnv.SUPABASE_SERVICE_ROLE_KEY;
+  delete inquiryEnv.GUESTY_CLIENT_ID;
+  delete inquiryEnv.GUESTY_CLIENT_SECRET;
+  const r = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", hostInquiryList],
+    { encoding: "utf8", env: inquiryEnv }
+  );
+  for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+    if (line.startsWith("PASS") || line.startsWith("FAIL")) {
+      check(
+        `host-inquiry-list: ${line.replace(/^(PASS|FAIL)\s+/, "")}`,
+        line.startsWith("PASS")
+      );
+    }
+  }
+  check(
+    "host-inquiry-list smoke exit 0",
+    r.status === 0,
+    (r.stderr || r.stdout || `exit ${r.status}`).slice(0, 240)
+  );
+}
+
+{
   const r = spawnSync(
     process.execPath,
     [
