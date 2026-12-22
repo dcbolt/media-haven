@@ -102,8 +102,23 @@ export async function runHostDeviceActionRoute(
   const payload: Record<string, unknown> = { error: result.error };
   if (result.status === 503) {
     payload.dispatched = false;
-    payload.message =
-      "Nothing was dispatched — host node control is not enabled.";
+    if (result.auditResult === "rejected_node_path_off") {
+      payload.message =
+        "Nothing was dispatched — host node control is not enabled.";
+    } else if (result.auditResult === "rejected_node_secret_missing") {
+      payload.message =
+        "Nothing was dispatched — node agent auth is not configured.";
+    } else if (
+      result.auditResult === "rejected_node_queue_full" ||
+      result.auditResult === "rejected_node_queue_unavailable"
+    ) {
+      payload.message = "Nothing was dispatched — command queue unavailable.";
+    } else {
+      payload.message = "Nothing was dispatched — node path not ready.";
+    }
+  }
+  if (result.status === 403) {
+    payload.message = "Actor is not on the host allowlist.";
   }
   if ("confirmLine" in result && result.confirmLine) {
     payload.confirmLine = result.confirmLine;

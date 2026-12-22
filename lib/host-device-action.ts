@@ -1,10 +1,14 @@
 import {
   sonosVolumeAllowed,
+  sonosVolumeCap,
   type SonosZoneKind,
 } from "./sonos-policy.ts";
 import { sanitizeAuditParams } from "./host-device-action-request.ts";
 import { checkHostDeviceActionRateLimit } from "./host-device-action-rate-limit.ts";
 import { isHostNodeControlEnabled } from "./host-node-control-flag.ts";
+import { isAllowedHostEmail } from "./host-allowed-emails.ts";
+import { hostNodeDispatchPathReady } from "./host-node-dispatch.ts";
+import { enqueueHostNodeDeviceCommand } from "./host-node-device-queue.ts";
 import {
   HOST_DEVICE_DESTRUCTIVE_ACTIONS,
   isAllowedHostDeviceAction,
@@ -31,6 +35,7 @@ export type DeviceActionBody = {
 
 export type DeviceActionResult =
   | { status: 401; error: string; auditResult: string }
+  | { status: 403; error: string; auditResult: string }
   | { status: 429; error: string; auditResult: string }
   | { status: 400; error: string; auditResult: string }
   | { status: 404; error: string; auditResult: string }
@@ -40,8 +45,9 @@ export type DeviceActionResult =
       status: 202;
       auditResult: string;
       body: {
-        ok: false;
-        dispatched: false;
+        ok: true;
+        dispatched: true;
+        commandId: string;
         message: string;
       };
     };
@@ -122,6 +128,9 @@ export type HandleDeviceActionInput = {
   nowPlayingByDevice: Map<string, NowPlaying>;
   now?: Date;
   nodeControlEnabled?: boolean;
+  /** Test injection — skip Supabase enqueue + path probe. */
+  enqueueCommand?: typeof enqueueHostNodeDeviceCommand;
+  skipNodeDispatchProbe?: boolean;
 };
 
 export async function handleHostDeviceAction(
@@ -130,6 +139,14 @@ export async function handleHostDeviceAction(
   const now = input.now ?? new Date();
   if (!input.authenticated || !input.actor) {
     return { status: 401, error: "unauthorized", auditResult: "rejected_unauthorized" };
+  }
+
+  if (!(await isAllowedHostEmail(input.actor))) {
+    return {
+      status: 403,
+      error: "forbidden",
+      auditResult: "rejected_actor_not_allowed",
+    };
   }
 
   const parsed = parseDeviceActionBody(input.body);
@@ -232,14 +249,62 @@ export async function handleHostDeviceAction(
     };
   }
 
+  const pathReady = input.skipNodeDispatchProbe
+    ? ({ ok: true } as const)
+    : hostNodeDispatchPathReady();
+  if (!pathReady.ok) {
+    return {
+      status: 503,
+      error: pathReady.error,
+      auditResult: pathReady.auditResult,
+    };
+  }
+
+  const zone = enriched.sonosZone ?? "indoor";
+  const volumeCap =
+    enriched.deviceKind === "sonos" &&
+    (enriched.action === "set_volume" || enriched.action === "volume")
+      ? sonosVolumeCap(zone, now)
+      : undefined;
+  const sonosHardwareId =
+    enriched.deviceKind === "sonos"
+      ? (input.fleet.sonosHardwareIdByDeviceId.get(enriched.deviceId) ?? null)
+      : undefined;
+
+  const enqueue = input.enqueueCommand ?? enqueueHostNodeDeviceCommand;
+  const queued = await enqueue({
+    deviceKind: enriched.deviceKind,
+    deviceId: enriched.deviceId,
+    action: enriched.action,
+    params: enriched.params ?? {},
+    actor: input.actor,
+    sonosZone: enriched.deviceKind === "sonos" ? zone : undefined,
+    sonosHardwareId,
+    volumeCap,
+    now,
+  });
+
+  if (!queued.ok) {
+    const auditResult =
+      queued.error === "queue_full"
+        ? "rejected_node_queue_full"
+        : "rejected_node_queue_unavailable";
+    return {
+      status: 503,
+      error: queued.error,
+      auditResult,
+    };
+  }
+
   return {
     status: 202,
-    auditResult: "accepted_not_dispatched",
+    auditResult: "accepted_queued",
     body: {
-      ok: false,
-      dispatched: false,
+      ok: true,
+      dispatched: true,
+      commandId: queued.command.id,
       message:
-        "Nothing was dispatched — node command path is not wired yet.",
+        "Queued for fh-agent-dunes — the node picks this up on its next poll.",
     },
   };
 }

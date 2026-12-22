@@ -2,6 +2,8 @@
  * Unit tests for POST /api/host/device-action handler logic (no HTTP server).
  */
 process.env.HOST_ACCESS_CODE = "test-host-code";
+process.env.HOST_ALLOWED_EMAILS =
+  "host@test,devin@example.com,route-test@example.com";
 
 import {
   handleHostDeviceAction,
@@ -53,8 +55,14 @@ function tvRow(id, occupied = false) {
   };
 }
 
-const fleet = hostDeviceFleetFromTvRows([tvRow("tv-1", true)]);
-fleet.sonosIds.add("sonos-living");
+const fleet = hostDeviceFleetFromTvRows(
+  [tvRow("tv-1", true)],
+  {
+    sonosIds: new Set(["sonos-living"]),
+    zoneByDeviceId: new Map([["sonos-living", "indoor"]]),
+    sonosIdByDeviceId: new Map([["sonos-living", "RINCON_TEST"]]),
+  }
+);
 const nowPlayingByDevice = new Map([
   [
     "tv-1",
@@ -72,10 +80,20 @@ const baseSonosBody = {
   params: { volume: 55 },
 };
 
+const mockEnqueue = async () => ({
+  ok: true,
+  command: {
+    id: "00000000-0000-4000-8000-000000000099",
+    status: "pending",
+  },
+});
+
 const handlerBase = {
   ip: "1.2.3.4",
   fleet,
   nowPlayingByDevice,
+  skipNodeDispatchProbe: true,
+  enqueueCommand: mockEnqueue,
 };
 
 // Auth

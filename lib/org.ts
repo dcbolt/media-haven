@@ -11,7 +11,7 @@
  * is enforced in application code via these helpers.
  */
 
-import { supabaseAdmin } from "./supabase";
+import { supabaseAdmin } from "./supabase.ts";
 
 /** Stable UUID from migration 0019_orgs_tenant_zero.sql */
 export const FLORIDA_HAVENS_ORG_ID =

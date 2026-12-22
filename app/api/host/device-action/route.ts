@@ -5,6 +5,7 @@ import {
   hostDeviceFleetFromTvRows,
   type HostDeviceFleetContext,
 } from "@/lib/host-device-action-context";
+import { dunesSonosFleetAllowlist } from "@/lib/sonos-fleet";
 import { listTvDevices } from "@/lib/tv";
 import {
   loadFleetNowPlayingContext,
@@ -25,7 +26,7 @@ async function loadFleetContext(): Promise<{
   >;
 }> {
   const devices = await listTvDevices();
-  const fleet = hostDeviceFleetFromTvRows(devices);
+  const fleet = hostDeviceFleetFromTvRows(devices, dunesSonosFleetAllowlist());
   const nowPlayingByDevice = await buildNowPlayingMap(devices);
   return { fleet, nowPlayingByDevice };
 }

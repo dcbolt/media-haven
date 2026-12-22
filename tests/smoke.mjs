@@ -448,6 +448,32 @@ if (existsSync(guestySyncFixture)) {
 }
 
 {
+  const hostNodeDeviceAction = fileURLToPath(
+    new URL("./host-node-device-action-smoke.mjs", import.meta.url)
+  );
+  if (existsSync(hostNodeDeviceAction)) {
+    const r = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", "--no-warnings", hostNodeDeviceAction],
+      { encoding: "utf8", env: fixtureEnv() }
+    );
+    for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+      if (line.startsWith("PASS") || line.startsWith("FAIL")) {
+        check(
+          `host-node-device-action: ${line.replace(/^(PASS|FAIL)\s+/, "")}`,
+          line.startsWith("PASS")
+        );
+      }
+    }
+    check(
+      "host-node-device-action smoke exit 0",
+      r.status === 0,
+      (r.stderr || "").slice(0, 120)
+    );
+  }
+}
+
+{
   const hostDeviceActionRoute = fileURLToPath(
     new URL("./host-device-action-route-smoke.mjs", import.meta.url)
   );

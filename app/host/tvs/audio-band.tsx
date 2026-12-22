@@ -10,66 +10,14 @@ import {
   sonosQuietHoursLabel,
   sonosVolumeCap,
 } from "@/lib/sonos-policy";
+import {
+  DUNES_SONOS_FLEET,
+  DUNES_SONOS_FLEET_PROXY_ID,
+} from "@/data/sonos-dunes-fleet";
 import DeviceControlButton from "./device-control-button";
 import { useHostDeviceAction } from "./use-host-device-action";
 
-type SpeakerRow = {
-  id: string;
-  name: string;
-  meta: string;
-  volume: number;
-  outdoor: boolean;
-  offline?: boolean;
-};
-
-const FIXTURE_SPEAKERS: SpeakerRow[] = [
-  {
-    id: "sonos-1",
-    name: "Turtle downstairs",
-    meta: "Living · eARC group",
-    volume: 32,
-    outdoor: false,
-  },
-  {
-    id: "sonos-2",
-    name: "Turtle upstairs",
-    meta: "Living · eARC group",
-    volume: 18,
-    outdoor: false,
-  },
-  {
-    id: "sonos-3",
-    name: "Shell living",
-    meta: "Living · eARC group",
-    volume: 0,
-    outdoor: false,
-  },
-  {
-    id: "sonos-4",
-    name: "Outdoor (unconfirmed)",
-    meta: "Label needed",
-    volume: 0,
-    outdoor: true,
-  },
-  {
-    id: "sonos-5",
-    name: "Unlabeled 5–7",
-    meta: "Need room names",
-    volume: 10,
-    outdoor: false,
-  },
-  {
-    id: "sonos-8",
-    name: "Unlabeled 8",
-    meta: "Offline at last inventory",
-    volume: 0,
-    outdoor: false,
-    offline: true,
-  },
-];
-
-/** First fixture row id — Sonos inventory sync will replace when live. */
-const SONOS_FLEET_PROXY_ID = FIXTURE_SPEAKERS[0]!.id;
+const SPEAKERS = DUNES_SONOS_FLEET;
 
 export default function AudioBand({
   nodeControlEnabled,
@@ -84,7 +32,7 @@ export default function AudioBand({
   async function sonosAction(action: string, params?: Record<string, unknown>) {
     const { status } = await run({
       deviceKind: "sonos",
-      deviceId: SONOS_FLEET_PROXY_ID,
+      deviceId: DUNES_SONOS_FLEET_PROXY_ID,
       action,
       params,
       confirmStreamingAcknowledged: confirmPause ? true : undefined,
@@ -103,8 +51,10 @@ export default function AudioBand({
         <div>
           <h2 className="text-lg font-bold text-ocean-700">Audio · Sonos</h2>
           <p className="text-sm text-ocean-900/55">
-            <span className="font-semibold text-ocean-700">Sample data</span> —
-            caps enforced on the node and in the API once the Sonos agent syncs.
+            Registry slots in{" "}
+            <span className="font-mono text-[11px]">data/sonos-dunes-fleet.ts</span> —
+            paste verified <span className="font-mono text-[11px]">sonosId</span>{" "}
+            from NR-DUNES-2026-12-22-01. Until configured, API commands fail closed.
           </p>
         </div>
         <span
@@ -121,17 +71,20 @@ export default function AudioBand({
       <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
         <div className="space-y-3 rounded-2xl bg-white p-4 shadow-md ring-1 ring-black/5">
           <h3 className="text-sm font-bold text-ocean-800">Rooms</h3>
-          {FIXTURE_SPEAKERS.map((sp) => {
-            const cap = sonosVolumeCap(sp.outdoor ? "outdoor" : "indoor", now);
-            const pct = sp.offline ? 0 : Math.min(100, sp.volume);
+          {SPEAKERS.map((sp) => {
+            const cap = sonosVolumeCap(sp.zone, now);
+            const pct = sp.offline ? 0 : Math.min(100, sp.sampleVolume ?? 0);
             return (
               <div
                 key={sp.id}
                 className="grid items-center gap-2 border-b border-sand-100 py-2 last:border-0 sm:grid-cols-[minmax(0,1fr)_1fr_auto]"
               >
                 <div className="min-w-0">
-                  <p className="font-semibold text-ocean-900">{sp.name}</p>
-                  <p className="text-xs text-ocean-900/50">{sp.meta}</p>
+                  <p className="font-semibold text-ocean-900">{sp.label}</p>
+                  <p className="text-xs text-ocean-900/50">
+                    {sp.meta ?? sp.room}
+                    {!sp.sonosId ? " · sonosId pending" : ""}
+                  </p>
                 </div>
                 <div className="relative h-2 rounded-full bg-sand-200">
                   <div
@@ -145,7 +98,9 @@ export default function AudioBand({
                   />
                 </div>
                 <p className="text-right text-xs text-ocean-900/55">
-                  {sp.offline ? "Offline" : `${sp.volume} · cap ${cap}`}
+                  {sp.offline
+                    ? "Offline"
+                    : `${sp.sampleVolume ?? 0} · cap ${cap}`}
                 </p>
               </div>
             );
