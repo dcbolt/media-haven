@@ -448,6 +448,54 @@ if (existsSync(guestySyncFixture)) {
 }
 
 {
+  const tvPowerRoute = fileURLToPath(
+    new URL("./tv-power-route-smoke.mjs", import.meta.url)
+  );
+  if (existsSync(tvPowerRoute)) {
+    const r = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", "--no-warnings", tvPowerRoute],
+      { encoding: "utf8", env: fixtureEnv() }
+    );
+    for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+      if (line.startsWith("PASS") || line.startsWith("FAIL")) {
+        check(
+          `tv-power-route: ${line.replace(/^(PASS|FAIL)\s+/, "")}`,
+          line.startsWith("PASS")
+        );
+      }
+    }
+    check(
+      "tv-power-route smoke exit 0",
+      r.status === 0,
+      (r.stderr || "").slice(0, 120)
+    );
+  }
+}
+
+{
+  const tvPower = fileURLToPath(
+    new URL("./tv-power-smoke.mjs", import.meta.url)
+  );
+  if (existsSync(tvPower)) {
+    const r = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", "--no-warnings", tvPower],
+      { encoding: "utf8", env: fixtureEnv() }
+    );
+    for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+      if (line.startsWith("PASS") || line.startsWith("FAIL")) {
+        check(
+          `tv-power: ${line.replace(/^(PASS|FAIL)\s+/, "")}`,
+          line.startsWith("PASS")
+        );
+      }
+    }
+    check("tv-power smoke exit 0", r.status === 0, (r.stderr || "").slice(0, 120));
+  }
+}
+
+{
   const hostDeviceActionRoute = fileURLToPath(
     new URL("./host-device-action-route-smoke.mjs", import.meta.url)
   );
