@@ -44,7 +44,7 @@ audit. When gates pass, the handler **enqueues** one command and returns `202`.
 | `params` | Sanitized params (volume cap already enforced server-side) |
 | `sonosHardwareId` | RINCON id when configured; else null |
 | `sonosZone` | `indoor` \| `outdoor` (for node-side cap re-check) |
-| `volumeCap` | Max volume server allowed at enqueue time (ET policy) |
+| `volumeCap` | Max volume allowed at **claim** time (ET policy re-checked on poll; over-cap volume commands are marked `failed`, not delivered) |
 
 ## Sonos volume policy (server + node)
 

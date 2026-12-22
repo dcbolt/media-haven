@@ -33,7 +33,11 @@ import {
   DUNES_SONOS_FLEET,
   DUNES_SONOS_FLEET_PROXY_ID,
 } from "../data/sonos-dunes-fleet.ts";
-import { nodePollPayload } from "../lib/host-node-device-queue.ts";
+import {
+  claimHostNodeQueueRows,
+  nodePollPayload,
+} from "../lib/host-node-device-queue.ts";
+import { HOST_ACCESS_CODE_SESSION_ACTOR } from "../lib/host-allowed-emails.ts";
 
 let failed = 0;
 function check(name, pass) {
@@ -211,7 +215,68 @@ for (const action of [
     },
     nodeControlEnabled: true,
   });
-  check("disallowed actor → 403", r.status === 403);
+  check("disallowed email actor → 403", r.status === 403);
+}
+
+// Access-code session (S-4150)
+{
+  resetHostDeviceActionRateLimits();
+  const r = await handleHostDeviceAction({
+    ip: "1.2.3.4",
+    fleet,
+    nowPlayingByDevice,
+    authenticated: true,
+    actor: HOST_ACCESS_CODE_SESSION_ACTOR,
+    body: {
+      deviceKind: "sonos",
+      deviceId: "dunes-sonos-1",
+      action: "pause",
+    },
+    nodeControlEnabled: true,
+    skipNodeDispatchProbe: true,
+    enqueueCommand: mockEnqueue,
+  });
+  check(
+    "access code actor → not 403",
+    r.status !== 403 && r.status === 202
+  );
+}
+
+// Claim-time volume cap (S-4151): queued legal at 21:59 ET, reject at 22:01 ET
+{
+  const at2159et = new Date("2026-12-23T02:59:00.000Z");
+  const at2201et = new Date("2026-12-23T03:01:00.000Z");
+  const base = {
+    id: "vol-cmd-1",
+    deviceKind: "sonos",
+    action: "set_volume",
+    params: { volume: 60 },
+    actor: "host@test",
+    enqueuedAt: at2159et.toISOString(),
+    expiresAt: new Date(at2201et.getTime() + 3600_000).toISOString(),
+    status: "pending",
+  };
+  const indoorPending = { ...base, deviceId: "dunes-sonos-1", sonosZone: "indoor" };
+  const outdoorPending = {
+    ...base,
+    id: "vol-cmd-2",
+    deviceId: "dunes-sonos-4",
+    sonosZone: "outdoor",
+  };
+  const indoor = claimHostNodeQueueRows([indoorPending], at2201et);
+  check(
+    "22:01 ET indoor vol 60 not claimed",
+    indoor.claimed.length === 0 &&
+      indoor.queue[0].status === "failed" &&
+      String(indoor.queue[0].nodeError ?? "").includes("at_claim_25")
+  );
+  const outdoor = claimHostNodeQueueRows([outdoorPending], at2201et);
+  check(
+    "22:01 ET outdoor vol 60 not claimed",
+    outdoor.claimed.length === 0 &&
+      outdoor.queue[0].status === "failed" &&
+      String(outdoor.queue[0].nodeError ?? "").includes("at_claim_15")
+  );
 }
 
 // Queued success (mock)

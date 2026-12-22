@@ -1,6 +1,10 @@
 import { randomUUID } from "crypto";
 import type { DeviceKind } from "./host-device-action.ts";
-import type { SonosZoneKind } from "./sonos-policy.ts";
+import {
+  sonosVolumeAllowed,
+  sonosVolumeCap,
+  type SonosZoneKind,
+} from "./sonos-policy.ts";
 import { FLORIDA_HAVENS_ORG_ID } from "./org.ts";
 import { patchOrgSettingsMutate } from "./org-settings-cas.ts";
 import { supabaseAdmin } from "./supabase.ts";
@@ -55,6 +59,66 @@ function pruneQueue(
     out.push(row);
   }
   return out.slice(-HOST_NODE_COMMAND_MAX);
+}
+
+function isSonosVolumeAction(action: string): boolean {
+  return action === "set_volume" || action === "volume";
+}
+
+/** Re-check ET volume cap at node poll/claim (S-4151). */
+export function hostNodeVolumeRejectedAtClaim(
+  row: HostNodeQueuedCommand,
+  at: Date
+): { rejected: true; row: HostNodeQueuedCommand } | { rejected: false } {
+  if (row.deviceKind !== "sonos" || !isSonosVolumeAction(row.action)) {
+    return { rejected: false };
+  }
+  const zone: SonosZoneKind = row.sonosZone ?? "indoor";
+  const vol = Number(row.params?.volume ?? row.params?.level);
+  const check = sonosVolumeAllowed(vol, zone, at);
+  if (check.ok) return { rejected: false };
+  return {
+    rejected: true,
+    row: {
+      ...row,
+      status: "failed",
+      finishedAt: at.toISOString(),
+      volumeCap: check.cap,
+      nodeError: `rejected_volume_cap_at_claim_${check.cap}`,
+    },
+  };
+}
+
+/** In-memory claim pass (unit tests + CAS mutate). */
+export function claimHostNodeQueueRows(
+  rows: HostNodeQueuedCommand[],
+  now: Date
+): { queue: HostNodeQueuedCommand[]; claimed: HostNodeQueuedCommand[] } {
+  const nowMs = now.getTime();
+  const claimed: HostNodeQueuedCommand[] = [];
+  const queue = pruneQueue(rows, nowMs).map((row) => {
+    if (row.status !== "pending") return row;
+    const exp = Date.parse(row.expiresAt);
+    if (!Number.isFinite(exp) || exp <= nowMs) {
+      return { ...row, status: "expired" as const, finishedAt: now.toISOString() };
+    }
+    const volReject = hostNodeVolumeRejectedAtClaim(row, now);
+    if (volReject.rejected) return volReject.row;
+    const zone = row.sonosZone ?? "indoor";
+    const volumeCap =
+      row.deviceKind === "sonos" && isSonosVolumeAction(row.action)
+        ? sonosVolumeCap(zone, now)
+        : row.volumeCap;
+    const next: HostNodeQueuedCommand = {
+      ...row,
+      status: "claimed",
+      claimedAt: now.toISOString(),
+      volumeCap,
+    };
+    claimed.push(next);
+    return next;
+  });
+  return { queue, claimed };
 }
 
 export async function readHostNodeDeviceQueue(
@@ -124,38 +188,27 @@ export async function enqueueHostNodeDeviceCommand(input: {
 }
 
 export async function claimPendingHostNodeCommands(
-  orgId: string = FLORIDA_HAVENS_ORG_ID
+  orgId: string = FLORIDA_HAVENS_ORG_ID,
+  now: Date = new Date()
 ): Promise<HostNodeQueuedCommand[]> {
   const db = supabaseAdmin();
   if (!db) return [];
-  const now = new Date();
-  const nowMs = now.getTime();
-  const claimed: HostNodeQueuedCommand[] = [];
+  const claimedOut: HostNodeQueuedCommand[] = [];
 
   const r = await patchOrgSettingsMutate(
     orgId,
     (prev) => {
-      let q = pruneQueue(readQueue(prev.hostNodeDeviceQueue), nowMs);
-      q = q.map((row) => {
-        if (row.status !== "pending") return row;
-        const exp = Date.parse(row.expiresAt);
-        if (!Number.isFinite(exp) || exp <= nowMs) {
-          return { ...row, status: "expired" as const, finishedAt: now.toISOString() };
-        }
-        const next = {
-          ...row,
-          status: "claimed" as const,
-          claimedAt: now.toISOString(),
-        };
-        claimed.push(next);
-        return next;
-      });
-      return { ...prev, hostNodeDeviceQueue: q };
+      const { queue, claimed } = claimHostNodeQueueRows(
+        readQueue(prev.hostNodeDeviceQueue),
+        now
+      );
+      claimedOut.push(...claimed);
+      return { ...prev, hostNodeDeviceQueue: queue };
     },
     db
   );
   if (!r.ok) return [];
-  return claimed;
+  return claimedOut;
 }
 
 export async function finishHostNodeCommands(

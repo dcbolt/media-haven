@@ -32,6 +32,7 @@ import { checkHostDeviceActionIpRateLimit } from "../lib/host-device-action-rate
 import {
   hostDeviceFleetFromTvRows,
 } from "../lib/host-device-action-context.ts";
+import { HOST_ACCESS_CODE_SESSION_ACTOR } from "../lib/host-allowed-emails.ts";
 
 let failed = 0;
 function check(name, pass) {
@@ -105,6 +106,35 @@ const handlerBase = {
     body: baseSonosBody,
   });
   check("unauthenticated → 401", r.status === 401);
+}
+
+// Access-code host session authorized (S-4150)
+{
+  resetHostDeviceActionRateLimits();
+  const r = await handleHostDeviceAction({
+    ...handlerBase,
+    authenticated: true,
+    actor: HOST_ACCESS_CODE_SESSION_ACTOR,
+    body: { ...baseSonosBody, action: "pause", params: {} },
+    nodeControlEnabled: true,
+  });
+  check("access code actor not forbidden", r.status !== 403);
+}
+
+// Non-allowlisted email still forbidden
+{
+  resetHostDeviceActionRateLimits();
+  const r = await handleHostDeviceAction({
+    ...handlerBase,
+    authenticated: true,
+    actor: "stranger@example.com",
+    body: baseSonosBody,
+    nodeControlEnabled: true,
+  });
+  check(
+    "non-allowlisted email → 403",
+    r.status === 403 && r.auditResult === "rejected_actor_not_allowed"
+  );
 }
 
 // Unknown action (allowlist)

@@ -6,7 +6,7 @@ import {
 import { sanitizeAuditParams } from "./host-device-action-request.ts";
 import { checkHostDeviceActionRateLimit } from "./host-device-action-rate-limit.ts";
 import { isHostNodeControlEnabled } from "./host-node-control-flag.ts";
-import { isAllowedHostEmail } from "./host-allowed-emails.ts";
+import { isAuthorizedHostDeviceActor } from "./host-allowed-emails.ts";
 import { hostNodeDispatchPathReady } from "./host-node-dispatch.ts";
 import { enqueueHostNodeDeviceCommand } from "./host-node-device-queue.ts";
 import {
@@ -141,7 +141,7 @@ export async function handleHostDeviceAction(
     return { status: 401, error: "unauthorized", auditResult: "rejected_unauthorized" };
   }
 
-  if (!(await isAllowedHostEmail(input.actor))) {
+  if (!(await isAuthorizedHostDeviceActor(input.actor))) {
     return {
       status: 403,
       error: "forbidden",
