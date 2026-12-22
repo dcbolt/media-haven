@@ -26,6 +26,14 @@ export function sonosEntryConfigured(e: SonosFleetEntry): boolean {
   return Boolean(sid && sid.length <= 128);
 }
 
+/** Strictest ET cap zone for fleet proxy (outdoor slot in registry → outdoor caps). */
+export function sonosFleetRegistryStrictestZone(
+  entries: SonosFleetEntry[]
+): SonosZoneKind {
+  if (entries.some((e) => e.zone === "outdoor")) return "outdoor";
+  return "indoor";
+}
+
 export function buildSonosFleetAllowlist(
   registry: SonosFleetRegistry
 ): {
@@ -48,7 +56,10 @@ export function buildSonosFleetAllowlist(
   }
   if (anyConfigured) {
     sonosIds.add(registry.proxyId);
-    zoneByDeviceId.set(registry.proxyId, "indoor");
+    zoneByDeviceId.set(
+      registry.proxyId,
+      sonosFleetRegistryStrictestZone(registry.entries)
+    );
   }
   return { sonosIds, zoneByDeviceId, sonosIdByDeviceId };
 }

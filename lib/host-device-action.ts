@@ -1,4 +1,8 @@
 import {
+  normalizeSonosDeviceActionParams,
+  parseStrictSonosVolume,
+} from "./sonos-device-action-params.ts";
+import {
   sonosVolumeAllowed,
   sonosVolumeCap,
   type SonosZoneKind,
@@ -104,13 +108,11 @@ function needsStreamingConfirm(
 }
 
 function validateSonosVolume(
-  body: DeviceActionBody,
+  volume: number,
   zone: SonosZoneKind,
   at: Date
 ): { ok: true } | { ok: false; error: string; auditResult: string } {
-  if (body.action !== "set_volume" && body.action !== "volume") return { ok: true };
-  const vol = Number(body.params?.volume ?? body.params?.level);
-  const check = sonosVolumeAllowed(vol, zone, at);
+  const check = sonosVolumeAllowed(volume, zone, at);
   if (check.ok) return { ok: true };
   return {
     ok: false,
@@ -204,21 +206,52 @@ export async function handleHostDeviceAction(
     };
   }
 
+  let enqueueParams: Record<string, unknown> = parsed.params ?? {};
+  let sonosZone: SonosZoneKind = resolved.ctx.sonosZone;
+
+  if (parsed.deviceKind === "sonos") {
+    const norm = normalizeSonosDeviceActionParams({
+      deviceId: parsed.deviceId,
+      action: parsed.action,
+      params: parsed.params,
+    });
+    if (!norm.ok) {
+      return {
+        status: 400,
+        error: norm.error,
+        auditResult: norm.auditResult,
+      };
+    }
+    enqueueParams = norm.params;
+    if (norm.zoneOverride) sonosZone = norm.zoneOverride;
+  }
+
   const enriched: DeviceActionBody = {
     ...parsed,
+    params: enqueueParams,
     occupied: resolved.ctx.occupied,
     streaming: resolved.ctx.streaming,
-    sonosZone: resolved.ctx.sonosZone,
+    sonosZone,
     nowPlayingLine: resolved.ctx.nowPlayingLine,
   };
 
-  const volCheck = validateSonosVolume(enriched, enriched.sonosZone ?? "indoor", now);
-  if (!volCheck.ok) {
-    return {
-      status: 400,
-      error: volCheck.error,
-      auditResult: volCheck.auditResult,
-    };
+  if (parsed.action === "set_volume" || parsed.action === "volume") {
+    const volParsed = parseStrictSonosVolume(enqueueParams);
+    if (!volParsed.ok) {
+      return {
+        status: 400,
+        error: volParsed.error,
+        auditResult: `rejected_${volParsed.error}`,
+      };
+    }
+    const volCheck = validateSonosVolume(volParsed.volume, sonosZone, now);
+    if (!volCheck.ok) {
+      return {
+        status: 400,
+        error: volCheck.error,
+        auditResult: volCheck.auditResult,
+      };
+    }
   }
 
   if (
@@ -260,7 +293,7 @@ export async function handleHostDeviceAction(
     };
   }
 
-  const zone = enriched.sonosZone ?? "indoor";
+  const zone = sonosZone;
   const volumeCap =
     enriched.deviceKind === "sonos" &&
     (enriched.action === "set_volume" || enriched.action === "volume")
@@ -276,7 +309,7 @@ export async function handleHostDeviceAction(
     deviceKind: enriched.deviceKind,
     deviceId: enriched.deviceId,
     action: enriched.action,
-    params: enriched.params ?? {},
+    params: enqueueParams,
     actor: input.actor,
     sonosZone: enriched.deviceKind === "sonos" ? zone : undefined,
     sonosHardwareId,

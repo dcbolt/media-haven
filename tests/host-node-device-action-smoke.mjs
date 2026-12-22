@@ -35,6 +35,7 @@ import {
 } from "../data/sonos-dunes-fleet.ts";
 import {
   claimHostNodeQueueRows,
+  mutateOrgSettingsForNodeClaim,
   nodePollPayload,
 } from "../lib/host-node-device-queue.ts";
 import { HOST_ACCESS_CODE_SESSION_ACTOR } from "../lib/host-allowed-emails.ts";
@@ -314,6 +315,42 @@ for (const action of [
   check(
     "dispatch path off without NODE_AGENT_TOKEN_SHA256",
     !ready.ok && ready.auditResult === "rejected_node_secret_missing"
+  );
+}
+
+// CAS retry: claimed sink cleared each attempt; empty poll → null (no version bump)
+{
+  const now = new Date("2026-06-15T15:00:00.000Z");
+  const sink = [];
+  const noop = mutateOrgSettingsForNodeClaim({ hostNodeDeviceQueue: [] }, now, sink);
+  check("empty poll unchanged → null", noop === null && sink.length === 0);
+
+  const pending = {
+    id: "cas-c1",
+    deviceKind: "sonos",
+    deviceId: "dunes-sonos-1",
+    action: "pause",
+    params: {},
+    actor: "host@test",
+    enqueuedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 3600_000).toISOString(),
+    status: "pending",
+    sonosZone: "indoor",
+  };
+  const prev = { hostNodeDeviceQueue: [pending] };
+  const sink1 = [];
+  const next = mutateOrgSettingsForNodeClaim(prev, now, sink1);
+  check("first claim returns one command", sink1.length === 1 && next !== null);
+  const sink2 = [];
+  const retry = mutateOrgSettingsForNodeClaim(next, now, sink2);
+  check("post-claim retry → null, no dup", sink2.length === 0 && retry === null);
+
+  const sink3 = [];
+  mutateOrgSettingsForNodeClaim(prev, now, sink3);
+  mutateOrgSettingsForNodeClaim(prev, now, sink3);
+  check(
+    "CAS retry clears sink (no [C1,C1] accumulate)",
+    sink3.length === 1
   );
 }
 

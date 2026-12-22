@@ -33,6 +33,12 @@ import {
   hostDeviceFleetFromTvRows,
 } from "../lib/host-device-action-context.ts";
 import { HOST_ACCESS_CODE_SESSION_ACTOR } from "../lib/host-allowed-emails.ts";
+import { DUNES_SONOS_FLEET_PROXY_ID } from "../data/sonos-dunes-fleet.ts";
+import {
+  buildSonosFleetAllowlist,
+  sonosFleetRegistryStrictestZone,
+} from "../lib/sonos-fleet-registry.ts";
+import { DUNES_SONOS_FLEET } from "../data/sonos-dunes-fleet.ts";
 
 let failed = 0;
 function check(name, pass) {
@@ -81,13 +87,17 @@ const baseSonosBody = {
   params: { volume: 55 },
 };
 
-const mockEnqueue = async () => ({
-  ok: true,
-  command: {
-    id: "00000000-0000-4000-8000-000000000099",
-    status: "pending",
-  },
-});
+let lastEnqueueParams = null;
+const mockEnqueue = async (input) => {
+  lastEnqueueParams = input.params;
+  return {
+    ok: true,
+    command: {
+      id: "00000000-0000-4000-8000-000000000099",
+      status: "pending",
+    },
+  };
+};
 
 const handlerBase = {
   ip: "1.2.3.4",
@@ -208,6 +218,111 @@ const handlerBase = {
     nodeControlEnabled: true,
   });
   check("API rejects over quiet cap", r.status === 400);
+}
+
+// Sonos param hardening (AUDITOR P1 #2)
+{
+  const atQuietOutdoor = new Date("2026-11-28T04:00:00.000Z"); // 11 PM ET
+  const outdoorFleet = hostDeviceFleetFromTvRows([tvRow("tv-1")], {
+    sonosIds: new Set(["sonos-out"]),
+    zoneByDeviceId: new Map([["sonos-out", "outdoor"]]),
+    sonosIdByDeviceId: new Map([["sonos-out", "RINCON_OUT"]]),
+  });
+  const bypass = await handleHostDeviceAction({
+    ...handlerBase,
+    fleet: outdoorFleet,
+    authenticated: true,
+    actor: "host@test",
+    body: {
+      deviceKind: "sonos",
+      deviceId: "sonos-out",
+      action: "set_volume",
+      params: { volume: 10, level: 99 },
+    },
+    now: atQuietOutdoor,
+    nodeControlEnabled: true,
+  });
+  check(
+    "conflicting volume+level rejected",
+    bypass.status === 400 &&
+      bypass.auditResult === "rejected_conflicting_volume_params"
+  );
+
+  for (const bad of ["", false, []]) {
+    const r = await handleHostDeviceAction({
+      ...handlerBase,
+      authenticated: true,
+      actor: "host@test",
+      body: { ...baseSonosBody, params: { volume: bad } },
+      nodeControlEnabled: true,
+    });
+    check(
+      `invalid volume ${String(bad)} rejected`,
+      r.status === 400 && r.auditResult === "rejected_invalid_volume"
+    );
+  }
+
+  resetHostDeviceActionRateLimits();
+  lastEnqueueParams = null;
+  const okVol = await handleHostDeviceAction({
+    ...handlerBase,
+    authenticated: true,
+    actor: "host@test",
+    body: {
+      ...baseSonosBody,
+      params: { volume: 44, extra: "drop" },
+    },
+    nodeControlEnabled: true,
+  });
+  check(
+    "enqueue strips extra keys → { volume }",
+    okVol.status === 202 &&
+      lastEnqueueParams &&
+      Object.keys(lastEnqueueParams).length === 1 &&
+      lastEnqueueParams.volume === 44
+  );
+
+  const proxyVol = await handleHostDeviceAction({
+    ...handlerBase,
+    fleet: hostDeviceFleetFromTvRows(
+      [tvRow("tv-1")],
+      buildSonosFleetAllowlist({
+        entries: DUNES_SONOS_FLEET.map((e) => ({
+          ...e,
+          sonosId: e.id === "dunes-sonos-1" ? "RINCON_X" : e.sonosId,
+        })),
+        proxyId: DUNES_SONOS_FLEET_PROXY_ID,
+      })
+    ),
+    authenticated: true,
+    actor: "host@test",
+    body: {
+      deviceKind: "sonos",
+      deviceId: DUNES_SONOS_FLEET_PROXY_ID,
+      action: "set_volume",
+      params: { volume: 10 },
+    },
+    now: atQuietOutdoor,
+    nodeControlEnabled: true,
+  });
+  check(
+    "fleet proxy set_volume forbidden",
+    proxyVol.status === 400 &&
+      proxyVol.auditResult === "rejected_fleet_proxy_volume"
+  );
+
+  const allow = buildSonosFleetAllowlist({
+    entries: DUNES_SONOS_FLEET.map((e) => ({
+      ...e,
+      sonosId: e.id === "dunes-sonos-1" ? "RINCON_X" : e.sonosId,
+    })),
+    proxyId: DUNES_SONOS_FLEET_PROXY_ID,
+  });
+  check(
+    "fleet proxy zone strictest outdoor",
+    sonosFleetRegistryStrictestZone(DUNES_SONOS_FLEET) === "outdoor" &&
+      allow.zoneByDeviceId.get(DUNES_SONOS_FLEET_PROXY_ID) === "outdoor"
+  );
 }
 
 // Day cap

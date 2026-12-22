@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import type { DeviceKind } from "./host-device-action.ts";
+import { sonosVolumeFromParams } from "./sonos-device-action-params.ts";
 import {
   sonosVolumeAllowed,
   sonosVolumeCap,
@@ -74,7 +75,18 @@ export function hostNodeVolumeRejectedAtClaim(
     return { rejected: false };
   }
   const zone: SonosZoneKind = row.sonosZone ?? "indoor";
-  const vol = Number(row.params?.volume ?? row.params?.level);
+  const vol = sonosVolumeFromParams(row.params);
+  if (vol === null) {
+    return {
+      rejected: true,
+      row: {
+        ...row,
+        status: "failed",
+        finishedAt: at.toISOString(),
+        nodeError: "rejected_invalid_volume_params_at_claim",
+      },
+    };
+  }
   const check = sonosVolumeAllowed(vol, zone, at);
   if (check.ok) return { rejected: false };
   return {
@@ -89,21 +101,53 @@ export function hostNodeVolumeRejectedAtClaim(
   };
 }
 
+function hostNodeQueueStateChanged(
+  before: HostNodeQueuedCommand[],
+  after: HostNodeQueuedCommand[]
+): boolean {
+  if (before.length !== after.length) return true;
+  const byId = new Map(before.map((r) => [r.id, r]));
+  for (const row of after) {
+    const prev = byId.get(row.id);
+    if (!prev) return true;
+    if (
+      prev.status !== row.status ||
+      prev.claimedAt !== row.claimedAt ||
+      prev.finishedAt !== row.finishedAt ||
+      prev.nodeError !== row.nodeError ||
+      prev.volumeCap !== row.volumeCap
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** In-memory claim pass (unit tests + CAS mutate). */
 export function claimHostNodeQueueRows(
   rows: HostNodeQueuedCommand[],
   now: Date
-): { queue: HostNodeQueuedCommand[]; claimed: HostNodeQueuedCommand[] } {
+): {
+  queue: HostNodeQueuedCommand[];
+  claimed: HostNodeQueuedCommand[];
+  changed: boolean;
+} {
   const nowMs = now.getTime();
   const claimed: HostNodeQueuedCommand[] = [];
-  const queue = pruneQueue(rows, nowMs).map((row) => {
+  const pruned = pruneQueue(rows, nowMs);
+  let changed = hostNodeQueueStateChanged(rows, pruned);
+  const queue = pruned.map((row) => {
     if (row.status !== "pending") return row;
     const exp = Date.parse(row.expiresAt);
     if (!Number.isFinite(exp) || exp <= nowMs) {
+      changed = true;
       return { ...row, status: "expired" as const, finishedAt: now.toISOString() };
     }
     const volReject = hostNodeVolumeRejectedAtClaim(row, now);
-    if (volReject.rejected) return volReject.row;
+    if (volReject.rejected) {
+      changed = true;
+      return volReject.row;
+    }
     const zone = row.sonosZone ?? "indoor";
     const volumeCap =
       row.deviceKind === "sonos" && isSonosVolumeAction(row.action)
@@ -115,10 +159,27 @@ export function claimHostNodeQueueRows(
       claimedAt: now.toISOString(),
       volumeCap,
     };
+    changed = true;
     claimed.push(next);
     return next;
   });
-  return { queue, claimed };
+  return { queue, claimed, changed };
+}
+
+/** CAS-safe mutate for node claim (clears sink each attempt; no-op when unchanged). */
+export function mutateOrgSettingsForNodeClaim(
+  prev: Record<string, unknown>,
+  now: Date,
+  claimedSink: HostNodeQueuedCommand[]
+): Record<string, unknown> | null {
+  claimedSink.length = 0;
+  const { queue, claimed, changed } = claimHostNodeQueueRows(
+    readQueue(prev.hostNodeDeviceQueue),
+    now
+  );
+  claimedSink.push(...claimed);
+  if (!changed) return null;
+  return { ...prev, hostNodeDeviceQueue: queue };
 }
 
 export async function readHostNodeDeviceQueue(
@@ -197,14 +258,7 @@ export async function claimPendingHostNodeCommands(
 
   const r = await patchOrgSettingsMutate(
     orgId,
-    (prev) => {
-      const { queue, claimed } = claimHostNodeQueueRows(
-        readQueue(prev.hostNodeDeviceQueue),
-        now
-      );
-      claimedOut.push(...claimed);
-      return { ...prev, hostNodeDeviceQueue: queue };
-    },
+    (prev) => mutateOrgSettingsForNodeClaim(prev, now, claimedOut),
     db
   );
   if (!r.ok) return [];
