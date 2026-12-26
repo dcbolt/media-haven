@@ -2,6 +2,7 @@
  * Route orchestration for POST /api/host/device-action (F-7658, F-7664).
  */
 process.env.HOST_ACCESS_CODE = "test-host-code";
+process.env.HOST_ALLOWED_EMAILS = "route-test@example.com";
 
 import { runHostDeviceActionRoute } from "../lib/host-device-action-route.ts";
 import {
@@ -37,11 +38,17 @@ function tvRow(id, occupied = false) {
   };
 }
 
-const fleet = hostDeviceFleetFromTvRows([tvRow("tv-1", true)]);
+const fleet = hostDeviceFleetFromTvRows(
+  [tvRow("tv-1", true)],
+  {
+    sonosIds: new Set(["sonos-living"]),
+    zoneByDeviceId: new Map([["sonos-living", "indoor"]]),
+    sonosIdByDeviceId: new Map([["sonos-living", "RINCON_TEST"]]),
+  }
+);
 const nowPlayingByDevice = new Map([
   ["tv-1", { mode: "guest", headline: "Netflix", detail: null }],
 ]);
-fleet.sonosIds.add("sonos-living");
 
 pinHostNodeControlForTests(false);
 resetHostDeviceActionRateLimits();

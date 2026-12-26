@@ -6,16 +6,25 @@ import type { DeviceKind } from "./host-device-action.ts";
 /** Live fleet slice for server-side device-action policy (F-7661). */
 export type HostDeviceFleetContext = {
   tvById: Map<string, TvDeviceRow>;
-  /** Empty until node Sonos inventory sync — Sonos actions fail closed. */
+  /** Configured Sonos registry ids (+ fleet proxy when any speaker is live). */
   sonosIds: Set<string>;
+  sonosZoneById: Map<string, SonosZoneKind>;
+  sonosHardwareIdByDeviceId: Map<string, string>;
 };
 
 export function hostDeviceFleetFromTvRows(
-  devices: TvDeviceRow[]
+  devices: TvDeviceRow[],
+  sonos?: {
+    sonosIds: Set<string>;
+    zoneByDeviceId: Map<string, SonosZoneKind>;
+    sonosIdByDeviceId: Map<string, string>;
+  }
 ): HostDeviceFleetContext {
   return {
     tvById: new Map(devices.map((d) => [d.id, d])),
-    sonosIds: new Set(),
+    sonosIds: sonos?.sonosIds ?? new Set(),
+    sonosZoneById: sonos?.zoneByDeviceId ?? new Map(),
+    sonosHardwareIdByDeviceId: sonos?.sonosIdByDeviceId ?? new Map(),
   };
 }
 
@@ -84,6 +93,7 @@ export function resolveServerDeviceActionContext(
     if (!fleet.sonosIds.has(deviceId)) {
       return { ok: false, status: 404, auditResult: "rejected_device_not_in_fleet" };
     }
+    const zone = fleet.sonosZoneById.get(deviceId) ?? "indoor";
     return {
       ok: true,
       ctx: {
@@ -92,7 +102,7 @@ export function resolveServerDeviceActionContext(
         action,
         occupied: null,
         streaming: false,
-        sonosZone: "indoor",
+        sonosZone: zone,
         nowPlayingLine: "",
       },
     };

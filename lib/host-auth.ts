@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { supabaseAdmin } from "./supabase";
 import { verifyHostAccessCode, isCustomHostAccessCode } from "./host-access-code";
 import {
   buildHostSessionCookieValue,
@@ -36,30 +35,7 @@ export async function isHostAuthenticated(): Promise<boolean> {
 
 export const HOST_COOKIE_NAME = COOKIE_NAME;
 
-export async function isAllowedHostEmail(email: string): Promise<boolean> {
-  const norm = email.trim().toLowerCase();
-  if (!norm) return false;
-  let raw = "";
-  const db = supabaseAdmin();
-  if (db) {
-    try {
-      const { data } = await db
-        .from("app_config")
-        .select("value")
-        .eq("key", "host_allowed_emails")
-        .maybeSingle();
-      raw = data?.value ?? "";
-    } catch {
-      // table missing — fall through to env
-    }
-  }
-  if (!raw) raw = process.env.HOST_ALLOWED_EMAILS ?? "";
-  return raw
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean)
-    .includes(norm);
-}
+export { isAllowedHostEmail } from "./host-allowed-emails";
 
 export async function issueHostCookie(identity: string): Promise<{
   name: string;
