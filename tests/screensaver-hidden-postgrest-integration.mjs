@@ -159,14 +159,14 @@ const COMPOSE_DB_EXEC = [
   "db",
 ];
 
-/** Bump orgs.version in a tight PL/pgSQL loop (one db session, no per-bump docker exec). */
+/**
+ * Bump orgs.version in a tight loop inside the db container (one docker exec, auto-commit per bump).
+ * Avoid PL/pgSQL infinite loops — they hold a row lock and freeze version for other sessions.
+ */
 function startOrgVersionHammer(orgId) {
-  const sql = `DO $$ BEGIN LOOP UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid; END LOOP; END $$;`;
-  return spawn(
-    "docker",
-    [...COMPOSE_DB_EXEC, "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql],
-    { stdio: "ignore" }
-  );
+  const update = `UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid`;
+  const shell = `while true; do psql -U postgres -v ON_ERROR_STOP=1 -c "${update};" >/dev/null || exit 1; done`;
+  return spawn("docker", [...COMPOSE_DB_EXEC, "sh", "-c", shell], { stdio: "ignore" });
 }
 
 async function stopOrgVersionHammer(child) {
@@ -190,17 +190,6 @@ async function stopOrgVersionHammer(child) {
       resolve(undefined);
     });
   });
-}
-
-async function waitForVersionDrift(readRow, minDelta = 3, timeoutMs = 3000) {
-  const start = Date.now();
-  const base = (await readRow()).version ?? 0;
-  while (Date.now() - start < timeoutMs) {
-    await new Promise((r) => setTimeout(r, 25));
-    const now = (await readRow()).version ?? 0;
-    if (now - base >= minDelta) return true;
-  }
-  return false;
 }
 
 const client = db();
@@ -403,23 +392,17 @@ check(
   await resetProdLikeSettings();
   invalidateOrgSettingsReadCache(ORG);
   execPg(`update orgs set version = 0 where id = '${ORG}'`);
-  let hammerProc = startOrgVersionHammer(ORG);
-  const hammerReady = await waitForVersionDrift(() => readOrgRow(), 5, 5000);
-  let forcedConflict = { ok: true, error: "hammer-not-ready" };
+  const conflictUrl = `https://lh3.googleusercontent.com/d/conflict-${Date.now()}=w3840`;
+  const hammerProc = startOrgVersionHammer(ORG);
+  let forcedConflict = { ok: true, error: "patch not run" };
   try {
-    if (!hammerReady) {
-      check("version hammer drifted before CAS conflict test", false, "version stuck");
-    } else {
-      const conflictUrl = `https://lh3.googleusercontent.com/d/conflict-${Date.now()}=w3840`;
-      forcedConflict = await patchHidden(
-        ORG,
-        (c) => (c.includes(conflictUrl) ? c : [...c, conflictUrl]),
-        client
-      );
-    }
+    forcedConflict = await patchHidden(
+      ORG,
+      (c) => (c.includes(conflictUrl) ? c : [...c, conflictUrl]),
+      client
+    );
   } finally {
     await stopOrgVersionHammer(hammerProc);
-    hammerProc = null;
   }
   check(
     "stale version returns conflict after retries",
