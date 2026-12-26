@@ -1,3 +1,4 @@
+import { scheduleWelcomeOpenEvent } from "@/lib/dunes-usage-events";
 import { bookingUrlFor } from "@/lib/booking";
 import { logoScaleFor } from "@/lib/logo-metrics";
 import { resolveGuestToken, formatTideTime } from "@/lib/reservations";
@@ -82,6 +83,10 @@ export default async function WelcomePage({
         </p>
       </main>
     );
+  }
+
+  if (view.stayId) {
+    scheduleWelcomeOpenEvent(view.stayId);
   }
 
   const { property } = view;
