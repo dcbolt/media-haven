@@ -42,6 +42,9 @@ export default async function HostLogin({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-8">
+      <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-ocean-500">
+        Haven Ops
+      </p>
       <h1 className="text-center text-3xl font-bold text-ocean-700">Host access</h1>
       <form action={login} className="space-y-4">
         <input
