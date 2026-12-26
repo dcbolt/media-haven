@@ -15,6 +15,7 @@ import {
 } from "@/lib/ambience";
 import { supabaseAdmin } from "@/lib/supabase";
 import ApiForm from "../api-form";
+import PropertyMaintenancePane from "../../ops/property-maintenance";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -134,7 +135,9 @@ export default async function PropertyEditorPage({
           Overview is that same editor.
         </p>
         <PropertyDrillTabs id={id} pane={pane} />
-        {pane === "overview" ? (
+        {pane === "maintenance" ? (
+          <PropertyMaintenancePane propertyId={id} propertyName="This property" />
+        ) : pane === "overview" ? (
           <LaterNote title="Overview editor">
             <p>Connect the database and this tab is the existing property editor.</p>
           </LaterNote>
@@ -237,7 +240,9 @@ export default async function PropertyEditorPage({
 
       <PropertyDrillTabs id={property.id} pane={pane} />
 
-      {pane !== "overview" ? (
+      {pane === "maintenance" ? (
+        <PropertyMaintenancePane propertyId={property.id} propertyName={property.name} />
+      ) : pane !== "overview" ? (
         <PropertyPaneLater pane={pane} />
       ) : (
         <>
