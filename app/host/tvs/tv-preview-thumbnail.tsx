@@ -7,11 +7,15 @@ export default function TvPreviewThumbnail({
   propertyId,
   title,
   offline,
+  overlayLabel = "offline",
 }: {
   propertyId: string;
   title: string;
   offline: boolean;
+  /** "powered off" renders a calm dim veil instead of the amber offline one. */
+  overlayLabel?: "offline" | "powered off";
 }) {
+  const calm = overlayLabel === "powered off";
   const boxRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.2);
 
@@ -42,8 +46,12 @@ export default function TvPreviewThumbnail({
         }}
       />
       {offline && (
-        <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-          offline
+        <span
+          className={`absolute inset-0 flex items-center justify-center text-[11px] font-bold uppercase tracking-wider transition-colors duration-700 ${
+            calm ? "bg-ocean-900/60 text-sand-100/80" : "bg-black/55 text-amber-300"
+          }`}
+        >
+          {overlayLabel}
         </span>
       )}
     </div>

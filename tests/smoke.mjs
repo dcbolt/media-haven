@@ -599,6 +599,7 @@ for (const [label, file] of [
   ["tv-doc-load-counter", "./tv-doc-load-counter-smoke.mjs"],
   ["tv-poll-reload", "./tv-poll-reload-smoke.mjs"],
   ["tv-poll-db-load", "./tv-poll-db-load-smoke.mjs"],
+  ["tv-power", "./tv-power-smoke.mjs"],
   ["tv-wake-recovery", "./tv-wake-recovery-smoke.mjs"],
   ["tv-wake-recovery-behavior", "./tv-wake-recovery-behavior.mjs"],
   ["tv-standby-video-rotation", "./tv-standby-video-rotation-smoke.mjs"],
