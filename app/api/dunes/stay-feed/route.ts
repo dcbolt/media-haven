@@ -8,9 +8,16 @@ export const dynamic = "force-dynamic";
  * Auth: `Authorization: Bearer ${DUNES_STAY_FEED_TOKEN}` only — no query/cookie.
  */
 export async function GET(req: NextRequest) {
-  const result = await runDunesStayFeedRoute(req.headers.get("authorization"));
-  return NextResponse.json(result.body, {
-    status: result.status,
-    headers: result.headers,
-  });
+  try {
+    const result = await runDunesStayFeedRoute(req.headers.get("authorization"));
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: result.headers,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "feed-unavailable" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
+  }
 }

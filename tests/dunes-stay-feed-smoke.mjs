@@ -6,6 +6,8 @@ process.env.DUNES_STAY_FEED_TOKEN = "dunes-feed-test-token";
 import { verifyDunesStayFeedBearer } from "../lib/dunes-stay-feed-auth.ts";
 import {
   buildHousesFromReservations,
+  filterReservationsForStayFeed,
+  isGuestyCalendarBlock,
   mapPropertyRoles,
   runDunesStayFeedRoute,
 } from "../lib/dunes-stay-feed.ts";
@@ -68,7 +70,10 @@ check(
         site: "dunes",
         generated_at: new Date().toISOString(),
         guesty_last_sync_at: null,
-        houses: { turtle: { stays: [] }, shell: { stays: [] } },
+        houses: {
+          turtle: { stays: [], pool: null },
+          shell: { stays: [], pool: null },
+        },
       },
     }),
   });
@@ -232,6 +237,21 @@ check(
     canceled.shell.stays.length === 0
   );
 }
+
+check("gblock calendar rows excluded", isGuestyCalendarBlock("gblock:hold"));
+check(
+  "filterReservationsForStayFeed drops gblock",
+  filterReservationsForStayFeed([
+    {
+      id: "x",
+      property_id: "p",
+      check_in: "2026-01-01",
+      check_out: "2026-01-02",
+      status: "confirmed",
+      guesty_id: "gblock:x",
+    },
+  ]).length === 0
+);
 
 check(
   "503 when storage not configured",

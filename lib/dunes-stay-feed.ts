@@ -8,6 +8,10 @@ import {
   type DunesListingRole,
 } from "./dunes-listings.ts";
 import { verifyDunesStayFeedBearer } from "./dunes-stay-feed-auth.ts";
+import {
+  loadPoolTelemetryByHouse,
+  type PoolTelemetryPublic,
+} from "./dunes-pool-telemetry.ts";
 import { supabaseAdmin } from "./supabase.ts";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
@@ -22,13 +26,19 @@ export type DunesStayFeedStay = {
   source_listing: DunesHouse | "dunes";
 };
 
+export type DunesStayFeedHouseBlock = {
+  stays: DunesStayFeedStay[];
+  /** Latest read-only pool/spa snapshot; null when not reported or unmigrated. */
+  pool: PoolTelemetryPublic | null;
+};
+
 export type DunesStayFeedPayload = {
   site: "dunes";
   generated_at: string;
   guesty_last_sync_at: string | null;
   houses: {
-    turtle: { stays: DunesStayFeedStay[] };
-    shell: { stays: DunesStayFeedStay[] };
+    turtle: DunesStayFeedHouseBlock;
+    shell: DunesStayFeedHouseBlock;
   };
 };
 
@@ -45,7 +55,19 @@ type ReservationRow = {
   check_in: string;
   check_out: string;
   status: string;
+  guesty_id: string | null;
 };
+
+/** Guesty calendar blocks (owner holds) — not guest stays. */
+export function isGuestyCalendarBlock(guestyId: string | null): boolean {
+  return Boolean(guestyId?.trim().toLowerCase().startsWith("gblock:"));
+}
+
+export function filterReservationsForStayFeed(
+  reservations: ReservationRow[]
+): ReservationRow[] {
+  return reservations.filter((r) => !isGuestyCalendarBlock(r.guesty_id));
+}
 
 function feedJson(
   status: number,
@@ -98,7 +120,7 @@ export function stayRowsForHouse(
 export function buildHousesFromReservations(
   roleByPropertyId: Map<string, DunesListingRole>,
   reservations: ReservationRow[]
-): DunesStayFeedPayload["houses"] {
+): { turtle: { stays: DunesStayFeedStay[] }; shell: { stays: DunesStayFeedStay[] } } {
   const turtleMap = new Map<string, DunesStayFeedStay>();
   const shellMap = new Map<string, DunesStayFeedStay>();
 
@@ -154,12 +176,17 @@ export async function loadDunesStayFeedPayload(
 
   const roleByPropertyId = mapPropertyRoles(properties ?? []);
   const dunesPropertyIds = [...roleByPropertyId.keys()];
+  const poolByHouse = await loadPoolTelemetryByHouse(db);
+
   if (dunesPropertyIds.length === 0) {
     const empty: DunesStayFeedPayload = {
       site: "dunes",
       generated_at: new Date(nowMs).toISOString(),
       guesty_last_sync_at: await readGuestyLastSyncAt(db),
-      houses: { turtle: { stays: [] }, shell: { stays: [] } },
+      houses: {
+        turtle: { stays: [], pool: poolByHouse?.turtle ?? null },
+        shell: { stays: [], pool: poolByHouse?.shell ?? null },
+      },
     };
     return { ok: true, payload: empty };
   }
@@ -167,21 +194,26 @@ export async function loadDunesStayFeedPayload(
   const cutoff = checkoutCutoffIso(nowMs);
   const { data: reservations, error: resErr } = await db
     .from("reservations")
-    .select("id, property_id, check_in, check_out, status")
+    .select("id, property_id, check_in, check_out, status, guesty_id")
     .in("property_id", dunesPropertyIds)
     .in("status", [...ACTIVE_STAY_STATUSES])
     .gte("check_out", cutoff);
 
   if (resErr) return { ok: false, reason: "db-error" };
 
+  const filtered = filterReservationsForStayFeed(
+    (reservations ?? []) as ReservationRow[]
+  );
+  const houses = buildHousesFromReservations(roleByPropertyId, filtered);
+
   const payload: DunesStayFeedPayload = {
     site: "dunes",
     generated_at: new Date(nowMs).toISOString(),
     guesty_last_sync_at: await readGuestyLastSyncAt(db),
-    houses: buildHousesFromReservations(
-      roleByPropertyId,
-      (reservations ?? []) as ReservationRow[]
-    ),
+    houses: {
+      turtle: { stays: houses.turtle.stays, pool: poolByHouse?.turtle ?? null },
+      shell: { stays: houses.shell.stays, pool: poolByHouse?.shell ?? null },
+    },
   };
   return { ok: true, payload };
 }
@@ -232,7 +264,12 @@ export async function runDunesStayFeedRoute(
     return feedJson(503, { error: "storage-not-configured" });
   }
 
-  const loaded = await loadPayload(db, nowMs());
+  let loaded: Awaited<ReturnType<typeof loadPayload>>;
+  try {
+    loaded = await loadPayload(db, nowMs());
+  } catch {
+    return feedJson(500, { error: "feed-unavailable" });
+  }
   if (!loaded.ok) {
     return feedJson(500, { error: "feed-unavailable" });
   }

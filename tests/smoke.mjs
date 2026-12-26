@@ -409,6 +409,30 @@ if (existsSync(dunesStayFeedFixture)) {
   );
 }
 
+const dunesReadonlyFixture = fileURLToPath(
+  new URL("./dunes-readonly-features-smoke.mjs", import.meta.url)
+);
+if (existsSync(dunesReadonlyFixture)) {
+  const r = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", dunesReadonlyFixture],
+    { encoding: "utf8", env: fixtureEnv() }
+  );
+  for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+    if (line.startsWith("PASS") || line.startsWith("FAIL")) {
+      check(
+        `dunes-readonly: ${line.replace(/^(PASS|FAIL)\s+/, "")}`,
+        line.startsWith("PASS")
+      );
+    }
+  }
+  check(
+    "dunes-readonly smoke exit 0",
+    r.status === 0,
+    (r.stderr || "").slice(0, 120)
+  );
+}
+
 const guestySyncFixture = fileURLToPath(
   new URL("./guesty-sync-smoke.mjs", import.meta.url)
 );
