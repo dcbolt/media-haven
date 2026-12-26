@@ -39,24 +39,30 @@ function routeJson(
 }
 
 function clip(value: unknown, max: number): string | null {
-  if (value == null) return null;
-  const s = String(value).trim();
+  if (typeof value !== "string") return null;
+  const s = value.trim();
   if (!s) return null;
   return s.slice(0, max);
 }
 
 function parseIso(value: unknown): string | null {
-  if (value == null) return null;
-  const s = String(value).trim();
+  if (typeof value !== "string") return null;
+  const s = value.trim();
   if (!s) return null;
   const t = Date.parse(s);
   if (!Number.isFinite(t)) return null;
   return new Date(t).toISOString();
 }
 
-function hasForbiddenKeys(obj: Record<string, unknown>): boolean {
+function payloadHasForbiddenKeys(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) {
+    return value.some((entry) => payloadHasForbiddenKeys(entry));
+  }
+  const obj = value as Record<string, unknown>;
   for (const key of Object.keys(obj)) {
     if (FORBIDDEN_KEYS.test(key)) return true;
+    if (payloadHasForbiddenKeys(obj[key])) return true;
   }
   return false;
 }
@@ -67,8 +73,8 @@ export function parseRokuStatusBody(
   | { ok: true; devices: RokuDeviceReport[] }
   | { ok: false; reason: "invalid" } {
   if (!raw || typeof raw !== "object") return { ok: false, reason: "invalid" };
+  if (payloadHasForbiddenKeys(raw)) return { ok: false, reason: "invalid" };
   const root = raw as Record<string, unknown>;
-  if (hasForbiddenKeys(root)) return { ok: false, reason: "invalid" };
 
   const list = Array.isArray(root.devices)
     ? root.devices
@@ -83,7 +89,7 @@ export function parseRokuStatusBody(
   for (const item of list) {
     if (!item || typeof item !== "object") return { ok: false, reason: "invalid" };
     const o = item as Record<string, unknown>;
-    if (hasForbiddenKeys(o)) return { ok: false, reason: "invalid" };
+    if (payloadHasForbiddenKeys(o)) return { ok: false, reason: "invalid" };
     const house = o.house;
     if (house !== "turtle" && house !== "shell") {
       return { ok: false, reason: "invalid" };
@@ -214,16 +220,11 @@ const defaultRokuDeps = (): RokuStatusRouteDeps => ({
   nowMs: () => Date.now(),
 });
 
-export async function runDunesRokuStatusPost(
-  authorizationHeader: string | null,
+export async function runDunesRokuStatusIngest(
   body: unknown,
   deps: Partial<RokuStatusRouteDeps> = {}
 ): Promise<DunesRouteResult> {
   const { getDb } = { ...defaultRokuDeps(), ...deps };
-
-  if (!verifyDunesStayFeedBearer(authorizationHeader)) {
-    return routeJson(401, { error: "unauthorized" });
-  }
 
   const parsed = parseRokuStatusBody(body);
   if (!parsed.ok) {
@@ -235,13 +236,28 @@ export async function runDunesRokuStatusPost(
     return routeJson(503, { error: "storage-not-configured" });
   }
 
-  const written = await upsertRokuStatusReports(db, parsed.devices);
-  if (!written.ok) {
-    if (written.reason === "not-migrated") {
-      return routeJson(503, { error: "storage-not-ready" });
+  try {
+    const written = await upsertRokuStatusReports(db, parsed.devices);
+    if (!written.ok) {
+      if (written.reason === "not-migrated") {
+        return routeJson(503, { error: "storage-not-ready" });
+      }
+      return routeJson(500, { error: "write-failed" });
     }
+  } catch {
     return routeJson(500, { error: "write-failed" });
   }
 
   return routeJson(200, { ok: true, count: parsed.devices.length });
+}
+
+export async function runDunesRokuStatusPost(
+  authorizationHeader: string | null,
+  body: unknown,
+  deps: Partial<RokuStatusRouteDeps> = {}
+): Promise<DunesRouteResult> {
+  if (!verifyDunesStayFeedBearer(authorizationHeader)) {
+    return routeJson(401, { error: "unauthorized" });
+  }
+  return runDunesRokuStatusIngest(body, deps);
 }

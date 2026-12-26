@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { recordGoScanEvent } from "@/lib/dunes-usage-events";
+import { scheduleGoScanEvent } from "@/lib/dunes-usage-events";
 import { recordScan, resolveScanDest, type ScanSlug } from "@/lib/qr-track";
 
 /**
@@ -18,6 +18,6 @@ export async function GET(
     return NextResponse.redirect("https://www.thefloridahavens.com", 302);
   }
   void recordScan(slug as ScanSlug);
-  void recordGoScanEvent(slug);
+  scheduleGoScanEvent(slug);
   return NextResponse.redirect(dest, 302);
 }

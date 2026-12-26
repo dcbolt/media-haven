@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { after } from "next/server";
 import { isSupabaseSchemaMissingError } from "./dunes-db-grace.ts";
 import { supabaseAdmin } from "./supabase.ts";
 
@@ -7,6 +8,26 @@ export type UsageEventType = "go_scan" | "welcome_open";
 const GO_SCAN_SLUG_MAX = 64;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function runAfterBestEffort(work: () => Promise<void>): void {
+  try {
+    after(() => {
+      void work();
+    });
+  } catch {
+    void work();
+  }
+}
+
+/** Schedule insert after the response (Next 15+). Never throws. */
+export function scheduleGoScanEvent(slug: string): void {
+  runAfterBestEffort(() => recordGoScanEvent(slug));
+}
+
+/** Schedule insert after the response (Next 15+). Never throws. */
+export function scheduleWelcomeOpenEvent(stayId: string): void {
+  runAfterBestEffort(() => recordWelcomeOpenEvent(stayId));
+}
 
 /** Fire-and-forget; never throws. No IP, User-Agent, or guest fields. */
 export async function recordGoScanEvent(slug: string): Promise<void> {

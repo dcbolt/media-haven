@@ -7,9 +7,22 @@ import type { DunesHouse } from "./dunes-roku-status.ts";
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 const MAX_CONTROLLER_KEY = 64;
 const CONTROL_KEYS =
-  /^(set_|turn_|enable_|disable_|command|control|heat_mode|pump_mode|valve|relay)/i;
+  /^(set_|turn_|enable_|disable_|command|control(?:$|_)|writes$|heat_mode|pump_mode|valve|relay)/i;
 const FORBIDDEN_KEYS =
-  /^(ip|ip_address|lan_ip|local_ip|host|hostname|user_?agent|password|token|wifi)$/i;
+  /^(ip|ip_address|lan_ip|local_ip|host|hostname|user_?agent|password|token|wifi|mac|mac_address)$/i;
+
+export function poolPayloadHasRejectedKeys(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) {
+    return value.some((entry) => poolPayloadHasRejectedKeys(entry));
+  }
+  const obj = value as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_KEYS.test(key) || CONTROL_KEYS.test(key)) return true;
+    if (poolPayloadHasRejectedKeys(obj[key])) return true;
+  }
+  return false;
+}
 
 export type PoolTelemetryPublic = {
   controller_key: string;
@@ -51,19 +64,19 @@ function tempField(value: unknown): number | null {
 }
 
 function parseIso(value: unknown): string | null {
-  if (value == null) return null;
-  const s = String(value).trim();
+  if (typeof value !== "string") return null;
+  const s = value.trim();
   if (!s) return null;
   const t = Date.parse(s);
   if (!Number.isFinite(t)) return null;
   return new Date(t).toISOString();
 }
 
-function rejectKeys(obj: Record<string, unknown>): boolean {
-  for (const key of Object.keys(obj)) {
-    if (FORBIDDEN_KEYS.test(key) || CONTROL_KEYS.test(key)) return true;
-  }
-  return false;
+function parseControllerKey(value: unknown): string | null {
+  if (value === undefined) return "default";
+  if (typeof value !== "string") return null;
+  const s = value.trim().slice(0, MAX_CONTROLLER_KEY);
+  return s || null;
 }
 
 export function parsePoolStatusBody(
@@ -72,8 +85,8 @@ export function parsePoolStatusBody(
   | { ok: true; reports: { house: DunesHouse; telemetry: PoolTelemetryPublic }[] }
   | { ok: false; reason: "invalid" } {
   if (!raw || typeof raw !== "object") return { ok: false, reason: "invalid" };
+  if (poolPayloadHasRejectedKeys(raw)) return { ok: false, reason: "invalid" };
   const root = raw as Record<string, unknown>;
-  if (rejectKeys(root)) return { ok: false, reason: "invalid" };
 
   const list = Array.isArray(root.houses)
     ? root.houses
@@ -88,14 +101,12 @@ export function parsePoolStatusBody(
   for (const item of list) {
     if (!item || typeof item !== "object") return { ok: false, reason: "invalid" };
     const o = item as Record<string, unknown>;
-    if (rejectKeys(o)) return { ok: false, reason: "invalid" };
+    if (poolPayloadHasRejectedKeys(o)) return { ok: false, reason: "invalid" };
     const house = o.house;
     if (house !== "turtle" && house !== "shell") {
       return { ok: false, reason: "invalid" };
     }
-    const controller_key = String(o.controller_key ?? "default")
-      .trim()
-      .slice(0, MAX_CONTROLLER_KEY);
+    const controller_key = parseControllerKey(o.controller_key);
     if (!controller_key) return { ok: false, reason: "invalid" };
     const reported_at = parseIso(o.reported_at);
     if (!reported_at) return { ok: false, reason: "invalid" };
@@ -190,16 +201,11 @@ const defaultPoolDeps = (): PoolStatusRouteDeps => ({
   getDb: () => supabaseAdmin(),
 });
 
-export async function runDunesPoolStatusPost(
-  authorizationHeader: string | null,
+export async function runDunesPoolStatusIngest(
   body: unknown,
   deps: Partial<PoolStatusRouteDeps> = {}
 ): Promise<DunesRouteResult> {
   const { getDb } = { ...defaultPoolDeps(), ...deps };
-
-  if (!verifyDunesStayFeedBearer(authorizationHeader)) {
-    return routeJson(401, { error: "unauthorized" });
-  }
 
   const parsed = parsePoolStatusBody(body);
   if (!parsed.ok) {
@@ -211,13 +217,28 @@ export async function runDunesPoolStatusPost(
     return routeJson(503, { error: "storage-not-configured" });
   }
 
-  const written = await upsertPoolTelemetry(db, parsed.reports);
-  if (!written.ok) {
-    if (written.reason === "not-migrated") {
-      return routeJson(503, { error: "storage-not-ready" });
+  try {
+    const written = await upsertPoolTelemetry(db, parsed.reports);
+    if (!written.ok) {
+      if (written.reason === "not-migrated") {
+        return routeJson(503, { error: "storage-not-ready" });
+      }
+      return routeJson(500, { error: "write-failed" });
     }
+  } catch {
     return routeJson(500, { error: "write-failed" });
   }
 
   return routeJson(200, { ok: true, count: parsed.reports.length });
+}
+
+export async function runDunesPoolStatusPost(
+  authorizationHeader: string | null,
+  body: unknown,
+  deps: Partial<PoolStatusRouteDeps> = {}
+): Promise<DunesRouteResult> {
+  if (!verifyDunesStayFeedBearer(authorizationHeader)) {
+    return routeJson(401, { error: "unauthorized" });
+  }
+  return runDunesPoolStatusIngest(body, deps);
 }

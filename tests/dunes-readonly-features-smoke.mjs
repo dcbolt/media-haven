@@ -11,6 +11,7 @@ import {
 } from "../lib/dunes-stay-feed.ts";
 import {
   parsePoolStatusBody,
+  poolPayloadHasRejectedKeys,
   runDunesPoolStatusPost,
 } from "../lib/dunes-pool-telemetry.ts";
 import {
@@ -192,16 +193,45 @@ check(
   (await runDunesPoolStatusPost("Bearer wrong", {})).status === 401
 );
 check(
+  "CONTROL_KEYS does not match controller_key",
+  !poolPayloadHasRejectedKeys({ controller_key: "omni-turtle" })
+);
+const omniBody = {
+  house: "turtle",
+  controller_key: "omni-turtle",
+  pool_temp_f: 80,
+  reported_at: "2026-12-26T12:00:00.000Z",
+};
+check(
+  "pool parse accepts controller_key omni-turtle",
+  parsePoolStatusBody(omniBody).ok === true
+);
+check(
   "pool rejects lan ip field",
   parsePoolStatusBody({ house: "turtle", lan_ip: "192.168.1.1", reported_at: "2026-12-26T12:00:00.000Z" }).ok ===
     false
 );
+for (const bad of [
+  { control: true },
+  { control_mode: "heat" },
+  { set_pool_temp: 90 },
+  { writes: true },
+]) {
+  check(
+    `pool rejects forbidden key ${Object.keys(bad)[0]}`,
+    parsePoolStatusBody({
+      house: "turtle",
+      reported_at: "2026-12-26T12:00:00.000Z",
+      ...bad,
+    }).ok === false
+  );
+}
 check(
-  "pool rejects set_temp control field",
+  "pool rejects nested control key",
   parsePoolStatusBody({
     house: "turtle",
-    set_pool_temp: 90,
     reported_at: "2026-12-26T12:00:00.000Z",
+    meta: { control: "on" },
   }).ok === false
 );
 const poolParsed = parsePoolStatusBody({
@@ -212,27 +242,34 @@ const poolParsed = parsePoolStatusBody({
   reported_at: "2026-12-26T12:00:00.000Z",
 });
 check("pool parse ok", poolParsed.ok === true);
+const mockPoolDb = () => ({
+  from() {
+    return {
+      upsert: async () => ({ error: null }),
+    };
+  },
+});
 check(
-  "pool 200 mock write",
+  "pool 200 mock write with controller_key",
+  (
+    await runDunesPoolStatusPost("Bearer dunes-feed-test-token", omniBody, {
+      getDb: mockPoolDb,
+    })
+  ).status === 200
+);
+check(
+  "pool POST 400 on control field",
   (
     await runDunesPoolStatusPost(
       "Bearer dunes-feed-test-token",
       {
         house: "turtle",
-        pool_temp_f: 80,
+        control: true,
         reported_at: "2026-12-26T12:00:00.000Z",
       },
-      {
-        getDb: () => ({
-          from() {
-            return {
-              upsert: async () => ({ error: null }),
-            };
-          },
-        }),
-      }
+      { getDb: mockPoolDb }
     )
-  ).status === 200
+  ).status === 400
 );
 
 check(

@@ -1,22 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runDunesPoolStatusPost } from "@/lib/dunes-pool-telemetry";
+import {
+  DUNES_INGEST_BODY_MAX_BYTES,
+  DUNES_INGEST_NO_STORE,
+  dunesIngestAuthorized,
+  dunesIngestBodyByteLength,
+  parseDunesIngestJson,
+} from "@/lib/dunes-ingest-request";
+import { runDunesPoolStatusIngest } from "@/lib/dunes-pool-telemetry";
 
 export const dynamic = "force-dynamic";
 
 /** Read-only pool/spa telemetry from fh-omnilogic (Bearer token). */
 export async function POST(req: NextRequest) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    body = null;
+  if (!dunesIngestAuthorized(req.headers.get("authorization"))) {
+    return NextResponse.json(
+      { error: "unauthorized" },
+      { status: 401, headers: DUNES_INGEST_NO_STORE }
+    );
   }
-  const result = await runDunesPoolStatusPost(
-    req.headers.get("authorization"),
-    body
-  );
-  return NextResponse.json(result.body, {
-    status: result.status,
-    headers: result.headers,
-  });
+
+  const rawBody = await req.text();
+  if (dunesIngestBodyByteLength(rawBody) > DUNES_INGEST_BODY_MAX_BYTES) {
+    return NextResponse.json(
+      { error: "payload-too-large" },
+      { status: 413, headers: DUNES_INGEST_NO_STORE }
+    );
+  }
+
+  const parsedJson = parseDunesIngestJson(rawBody);
+  if (!parsedJson.ok) {
+    return NextResponse.json(
+      { error: parsedJson.error },
+      { status: 400, headers: DUNES_INGEST_NO_STORE }
+    );
+  }
+
+  try {
+    const result = await runDunesPoolStatusIngest(parsedJson.body);
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: result.headers,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "write-failed" },
+      { status: 500, headers: DUNES_INGEST_NO_STORE }
+    );
+  }
 }
