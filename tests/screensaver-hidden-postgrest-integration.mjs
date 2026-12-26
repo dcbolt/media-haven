@@ -159,29 +159,31 @@ const COMPOSE_DB_EXEC = [
   "db",
 ];
 
-/** Detached sh loop in the db container (auto-commit per psql -c; no Node stdin / EPIPE). */
-function startOrgVersionHammer(orgId) {
-  const update = `UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid`;
-  const shell = `while true; do psql -U postgres -v ON_ERROR_STOP=1 -c "${update};" >/dev/null 2>&1 || true; done`;
-  const r = spawnSync(
-    "docker",
-    [
-      "compose",
-      "-f",
-      "tests/postgrest/docker-compose.yml",
-      "exec",
-      "-d",
-      "db",
-      "sh",
-      "-c",
-      shell,
-    ],
-    { encoding: "utf8" }
+/** Bump orgs.version via PostgREST (same path as CAS; no per-bump docker exec latency). */
+function startOrgVersionHammer(client, orgId) {
+  let stop = false;
+  const bump = async () => {
+    while (!stop) {
+      const { data: row } = await client
+        .from("orgs")
+        .select("version")
+        .eq("id", orgId)
+        .maybeSingle();
+      const v = Number(row?.version);
+      if (Number.isFinite(v)) {
+        await client.from("orgs").update({ version: v + 1 }).eq("id", orgId);
+      }
+    }
+  };
+  const loops = Promise.all(
+    Array.from({ length: 4 }, () => bump().catch(() => undefined))
   );
-  if (r.status !== 0) {
-    throw new Error(r.stderr?.trim() || "failed to start version hammer");
-  }
-  return { detached: true, orgId };
+  return {
+    stop: () => {
+      stop = true;
+    },
+    loop: loops,
+  };
 }
 
 async function waitForVersionDrift(readRow, minDelta, timeoutMs) {
@@ -195,22 +197,8 @@ async function waitForVersionDrift(readRow, minDelta, timeoutMs) {
   return false;
 }
 
-async function stopOrgVersionHammer(_handle) {
-  spawnSync(
-    "docker",
-    [
-      "compose",
-      "-f",
-      "tests/postgrest/docker-compose.yml",
-      "exec",
-      "-T",
-      "db",
-      "sh",
-      "-c",
-      "pkill -f 'version = version + 1' 2>/dev/null || true",
-    ],
-    { encoding: "utf8" }
-  );
+async function stopOrgVersionHammer(handle) {
+  handle?.stop?.();
 }
 
 const client = db();
@@ -413,7 +401,7 @@ check(
   await resetProdLikeSettings();
   invalidateOrgSettingsReadCache(ORG);
   const conflictUrl = `https://lh3.googleusercontent.com/d/conflict-${Date.now()}=w3840`;
-  const hammerProc = startOrgVersionHammer(ORG);
+  const hammerProc = startOrgVersionHammer(client, ORG);
   let hammerReady = false;
   let forcedConflict = { ok: true, error: "patch not run" };
   try {
