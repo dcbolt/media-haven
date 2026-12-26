@@ -160,17 +160,58 @@ const COMPOSE_DB_EXEC = [
 ];
 
 /**
- * Bump orgs.version in a tight loop inside the db container (one docker exec, auto-commit per bump).
- * Avoid PL/pgSQL infinite loops — they hold a row lock and freeze version for other sessions.
+ * Stream auto-commit version bumps through one long-lived psql inside the db container.
+ * Avoid PL/pgSQL infinite loops (row lock) and per-bump docker exec from Node (too slow on CI).
  */
 function startOrgVersionHammer(orgId) {
-  const update = `UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid`;
-  const shell = `while true; do psql -U postgres -v ON_ERROR_STOP=1 -c "${update};" >/dev/null || exit 1; done`;
-  return spawn("docker", [...COMPOSE_DB_EXEC, "sh", "-c", shell], { stdio: "ignore" });
+  const line = `UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid;\n`;
+  const child = spawn(
+    "docker",
+    [
+      ...COMPOSE_DB_EXEC,
+      "psql",
+      "-U",
+      "postgres",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-f",
+      "-",
+    ],
+    { stdio: ["pipe", "ignore", "ignore"] }
+  );
+  child.__hammerStop = false;
+  const pump = () => {
+    if (child.__hammerStop || child.killed || child.exitCode != null) return;
+    if (!child.stdin?.writable) return;
+    for (let i = 0; i < 24; i += 1) {
+      child.stdin.write(line);
+    }
+    setImmediate(pump);
+  };
+  pump();
+  return child;
+}
+
+async function waitForVersionDrift(readRow, minDelta, timeoutMs) {
+  const start = Date.now();
+  const base = (await readRow()).version ?? 0;
+  while (Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 15));
+    const now = (await readRow()).version ?? 0;
+    if (now - base >= minDelta) return true;
+  }
+  return false;
 }
 
 async function stopOrgVersionHammer(child) {
-  if (!child || child.killed) return;
+  if (!child) return;
+  child.__hammerStop = true;
+  try {
+    child.stdin?.end();
+  } catch {
+    // already closed
+  }
+  if (child.exitCode != null) return;
   child.kill("SIGTERM");
   await new Promise((resolve) => {
     if (child.exitCode != null) {
@@ -391,27 +432,36 @@ check(
 {
   await resetProdLikeSettings();
   invalidateOrgSettingsReadCache(ORG);
-  execPg(`update orgs set version = 0 where id = '${ORG}'`);
   const conflictUrl = `https://lh3.googleusercontent.com/d/conflict-${Date.now()}=w3840`;
   const hammerProc = startOrgVersionHammer(ORG);
+  let hammerReady = false;
   let forcedConflict = { ok: true, error: "patch not run" };
   try {
-    forcedConflict = await patchHidden(
-      ORG,
-      (c) => (c.includes(conflictUrl) ? c : [...c, conflictUrl]),
-      client
-    );
+    hammerReady = await waitForVersionDrift(() => readOrgRow(), 8, 10_000);
+    if (!hammerReady) {
+      forcedConflict = { ok: true, error: "version hammer did not advance column" };
+    } else {
+      forcedConflict = await patchHidden(
+        ORG,
+        (c) => (c.includes(conflictUrl) ? c : [...c, conflictUrl]),
+        client
+      );
+    }
   } finally {
     await stopOrgVersionHammer(hammerProc);
   }
   check(
     "stale version returns conflict after retries",
-    !forcedConflict.ok && forcedConflict.error === SETTINGS_CONFLICT_MESSAGE,
-    forcedConflict.ok
-      ? "patch succeeded unexpectedly"
-      : forcedConflict.error !== SETTINGS_CONFLICT_MESSAGE
-        ? `got ${forcedConflict.error}`
-        : ""
+    hammerReady &&
+      !forcedConflict.ok &&
+      forcedConflict.error === SETTINGS_CONFLICT_MESSAGE,
+    !hammerReady
+      ? "version hammer did not advance column"
+      : forcedConflict.ok
+        ? "patch succeeded unexpectedly"
+        : forcedConflict.error !== SETTINGS_CONFLICT_MESSAGE
+          ? `got ${forcedConflict.error}`
+          : ""
   );
 }
 
