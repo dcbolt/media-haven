@@ -1,4 +1,5 @@
 -- Proposed: Performance Advisor FK indexes + tv_devices property lookup.
+-- Numbered 0030 (was 0029_fk_indexes_tv_poll.sql) so 0029 is tv_devices power_state.
 -- NOT applied to production by the agent — Devin reviews and applies via Supabase.
 -- Use CREATE INDEX CONCURRENTLY in manual apply if the table is large under load.
 
