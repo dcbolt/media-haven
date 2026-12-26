@@ -150,6 +150,20 @@ function execPg(sql) {
   }
 }
 
+/** After migration 0024: atomic version++ for CAS conflict test (not valid in init.sql). */
+function ensureBumpOrgVersionFunction() {
+  execPg(`
+create or replace function bump_org_version(p_id uuid)
+returns void
+language sql
+as $$
+  update orgs set version = version + 1 where id = p_id;
+$$;
+grant execute on function bump_org_version(uuid) to anon;
+NOTIFY pgrst, 'reload schema';
+`);
+}
+
 const COMPOSE_DB_EXEC = [
   "compose",
   "-f",
@@ -212,6 +226,8 @@ if (PHASE === "fallback") {
     console.log("FAIL  version phase requires 0024 applied to CI database");
     process.exit(1);
   }
+  ensureBumpOrgVersionFunction();
+  await new Promise((r) => setTimeout(r, 750));
 }
 
 if (PHASE === "fallback") {
