@@ -5,7 +5,7 @@
  * POSTGREST_INTEGRATION_PHASE=fallback — DB without 0024 (legacy CAS only).
  * POSTGREST_INTEGRATION_PHASE=version — DB with 0024 applied (default in CI).
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { PostgrestClient } from "@supabase/postgrest-js";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -159,37 +159,29 @@ const COMPOSE_DB_EXEC = [
   "db",
 ];
 
-/**
- * Stream auto-commit version bumps through one long-lived psql inside the db container.
- * Avoid PL/pgSQL infinite loops (row lock) and per-bump docker exec from Node (too slow on CI).
- */
+/** Detached sh loop in the db container (auto-commit per psql -c; no Node stdin / EPIPE). */
 function startOrgVersionHammer(orgId) {
-  const line = `UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid;\n`;
-  const child = spawn(
+  const update = `UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid`;
+  const shell = `while true; do psql -U postgres -v ON_ERROR_STOP=1 -c "${update};" >/dev/null 2>&1 || true; done`;
+  const r = spawnSync(
     "docker",
     [
-      ...COMPOSE_DB_EXEC,
-      "psql",
-      "-U",
-      "postgres",
-      "-v",
-      "ON_ERROR_STOP=1",
+      "compose",
       "-f",
-      "-",
+      "tests/postgrest/docker-compose.yml",
+      "exec",
+      "-d",
+      "db",
+      "sh",
+      "-c",
+      shell,
     ],
-    { stdio: ["pipe", "ignore", "ignore"] }
+    { encoding: "utf8" }
   );
-  child.__hammerStop = false;
-  const pump = () => {
-    if (child.__hammerStop || child.killed || child.exitCode != null) return;
-    if (!child.stdin?.writable) return;
-    for (let i = 0; i < 24; i += 1) {
-      child.stdin.write(line);
-    }
-    setImmediate(pump);
-  };
-  pump();
-  return child;
+  if (r.status !== 0) {
+    throw new Error(r.stderr?.trim() || "failed to start version hammer");
+  }
+  return { detached: true, orgId };
 }
 
 async function waitForVersionDrift(readRow, minDelta, timeoutMs) {
@@ -203,34 +195,22 @@ async function waitForVersionDrift(readRow, minDelta, timeoutMs) {
   return false;
 }
 
-async function stopOrgVersionHammer(child) {
-  if (!child) return;
-  child.__hammerStop = true;
-  try {
-    child.stdin?.end();
-  } catch {
-    // already closed
-  }
-  if (child.exitCode != null) return;
-  child.kill("SIGTERM");
-  await new Promise((resolve) => {
-    if (child.exitCode != null) {
-      resolve(undefined);
-      return;
-    }
-    const t = setTimeout(() => {
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        // already dead
-      }
-      resolve(undefined);
-    }, 2000);
-    child.once("exit", () => {
-      clearTimeout(t);
-      resolve(undefined);
-    });
-  });
+async function stopOrgVersionHammer(_handle) {
+  spawnSync(
+    "docker",
+    [
+      "compose",
+      "-f",
+      "tests/postgrest/docker-compose.yml",
+      "exec",
+      "-T",
+      "db",
+      "sh",
+      "-c",
+      "pkill -f 'version = version + 1' 2>/dev/null || true",
+    ],
+    { encoding: "utf8" }
+  );
 }
 
 const client = db();
