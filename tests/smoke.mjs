@@ -385,6 +385,30 @@ if (process.env.SCREENSAVER_POSTGREST_URL) {
   );
 }
 
+const dunesStayFeedFixture = fileURLToPath(
+  new URL("./dunes-stay-feed-smoke.mjs", import.meta.url)
+);
+if (existsSync(dunesStayFeedFixture)) {
+  const r = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", dunesStayFeedFixture],
+    { encoding: "utf8", env: fixtureEnv() }
+  );
+  for (const line of (r.stdout || "").split("\n").filter(Boolean)) {
+    if (line.startsWith("PASS") || line.startsWith("FAIL")) {
+      check(
+        `dunes-stay-feed: ${line.replace(/^(PASS|FAIL)\s+/, "")}`,
+        line.startsWith("PASS")
+      );
+    }
+  }
+  check(
+    "dunes-stay-feed smoke exit 0",
+    r.status === 0,
+    (r.stderr || "").slice(0, 120)
+  );
+}
+
 const guestySyncFixture = fileURLToPath(
   new URL("./guesty-sync-smoke.mjs", import.meta.url)
 );
