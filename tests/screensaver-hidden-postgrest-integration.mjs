@@ -5,7 +5,7 @@
  * POSTGREST_INTEGRATION_PHASE=fallback — DB without 0024 (legacy CAS only).
  * POSTGREST_INTEGRATION_PHASE=version — DB with 0024 applied (default in CI).
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { PostgrestClient } from "@supabase/postgrest-js";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -148,6 +148,64 @@ function execPg(sql) {
   if (r.status !== 0) {
     throw new Error(r.stderr?.trim() || r.stdout?.trim() || "psql failed");
   }
+}
+
+const COMPOSE_DB_EXEC = [
+  "compose",
+  "-f",
+  "tests/postgrest/docker-compose.yml",
+  "exec",
+  "-T",
+  "db",
+];
+
+/** Bump orgs.version in a tight loop inside the db container (not one docker exec per +1). */
+function startOrgVersionHammer(orgId) {
+  const sql = `update orgs set version = version + 1 where id = '${orgId}'`;
+  return spawn(
+    "docker",
+    [
+      ...COMPOSE_DB_EXEC,
+      "sh",
+      "-c",
+      `while true; do psql -U postgres -v ON_ERROR_STOP=1 -c "${sql}"; done`,
+    ],
+    { stdio: "ignore" }
+  );
+}
+
+async function stopOrgVersionHammer(child) {
+  if (!child || child.killed) return;
+  child.kill("SIGTERM");
+  await new Promise((resolve) => {
+    if (child.exitCode != null) {
+      resolve(undefined);
+      return;
+    }
+    const t = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // already dead
+      }
+      resolve(undefined);
+    }, 2000);
+    child.once("exit", () => {
+      clearTimeout(t);
+      resolve(undefined);
+    });
+  });
+}
+
+async function waitForVersionDrift(readRow, minDelta = 3, timeoutMs = 3000) {
+  const start = Date.now();
+  const base = (await readRow()).version ?? 0;
+  while (Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 25));
+    const now = (await readRow()).version ?? 0;
+    if (now - base >= minDelta) return true;
+  }
+  return false;
 }
 
 const client = db();
@@ -350,23 +408,26 @@ check(
   await resetProdLikeSettings();
   invalidateOrgSettingsReadCache(ORG);
   execPg(`update orgs set version = 0 where id = '${ORG}'`);
-  let stopHammer = false;
-  const hammer = (async () => {
-    while (!stopHammer) {
-      execPg(`update orgs set version = version + 1 where id = '${ORG}'`);
-      await new Promise((r) => setTimeout(r, 0));
+  let hammerProc = startOrgVersionHammer(ORG);
+  const hammerReady = await waitForVersionDrift(() => readOrgRow(), 5, 5000);
+  let forcedConflict = { ok: true, error: "hammer-not-ready" };
+  try {
+    if (!hammerReady) {
+      check("version hammer drifted before CAS conflict test", false, "version stuck");
+    } else {
+      forcedConflict = await patchHidden(
+        ORG,
+        (c) =>
+          c.includes("https://lh3.googleusercontent.com/d/conflict=w3840")
+            ? c
+            : [...c, "https://lh3.googleusercontent.com/d/conflict=w3840"],
+        client
+      );
     }
-  })();
-  const forcedConflict = await patchHidden(
-    ORG,
-    (c) =>
-      c.includes("https://lh3.googleusercontent.com/d/conflict=w3840")
-        ? c
-        : [...c, "https://lh3.googleusercontent.com/d/conflict=w3840"],
-    client
-  );
-  stopHammer = true;
-  await hammer;
+  } finally {
+    await stopOrgVersionHammer(hammerProc);
+    hammerProc = null;
+  }
   check(
     "stale version returns conflict after retries",
     !forcedConflict.ok && forcedConflict.error === SETTINGS_CONFLICT_MESSAGE
