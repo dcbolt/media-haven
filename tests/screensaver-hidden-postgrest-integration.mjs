@@ -159,24 +159,16 @@ const COMPOSE_DB_EXEC = [
   "db",
 ];
 
-/** Bump orgs.version via PostgREST (same path as CAS; no per-bump docker exec latency). */
+/** Atomic version++ via bump_org_version() (see tests/postgrest/init.sql). */
 function startOrgVersionHammer(client, orgId) {
   let stop = false;
   const bump = async () => {
     while (!stop) {
-      const { data: row } = await client
-        .from("orgs")
-        .select("version")
-        .eq("id", orgId)
-        .maybeSingle();
-      const v = Number(row?.version);
-      if (Number.isFinite(v)) {
-        await client.from("orgs").update({ version: v + 1 }).eq("id", orgId);
-      }
+      await client.rpc("bump_org_version", { p_id: orgId });
     }
   };
   const loops = Promise.all(
-    Array.from({ length: 4 }, () => bump().catch(() => undefined))
+    Array.from({ length: 6 }, () => bump().catch(() => undefined))
   );
   return {
     stop: () => {
