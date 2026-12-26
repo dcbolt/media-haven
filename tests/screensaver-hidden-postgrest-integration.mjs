@@ -159,17 +159,12 @@ const COMPOSE_DB_EXEC = [
   "db",
 ];
 
-/** Bump orgs.version in a tight loop inside the db container (not one docker exec per +1). */
+/** Bump orgs.version in a tight PL/pgSQL loop (one db session, no per-bump docker exec). */
 function startOrgVersionHammer(orgId) {
-  const sql = `update orgs set version = version + 1 where id = '${orgId}'`;
+  const sql = `DO $$ BEGIN LOOP UPDATE orgs SET version = version + 1 WHERE id = '${orgId}'::uuid; END LOOP; END $$;`;
   return spawn(
     "docker",
-    [
-      ...COMPOSE_DB_EXEC,
-      "sh",
-      "-c",
-      `while true; do psql -U postgres -v ON_ERROR_STOP=1 -c "${sql}"; done`,
-    ],
+    [...COMPOSE_DB_EXEC, "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql],
     { stdio: "ignore" }
   );
 }
@@ -415,12 +410,10 @@ check(
     if (!hammerReady) {
       check("version hammer drifted before CAS conflict test", false, "version stuck");
     } else {
+      const conflictUrl = `https://lh3.googleusercontent.com/d/conflict-${Date.now()}=w3840`;
       forcedConflict = await patchHidden(
         ORG,
-        (c) =>
-          c.includes("https://lh3.googleusercontent.com/d/conflict=w3840")
-            ? c
-            : [...c, "https://lh3.googleusercontent.com/d/conflict=w3840"],
+        (c) => (c.includes(conflictUrl) ? c : [...c, conflictUrl]),
         client
       );
     }
@@ -430,7 +423,12 @@ check(
   }
   check(
     "stale version returns conflict after retries",
-    !forcedConflict.ok && forcedConflict.error === SETTINGS_CONFLICT_MESSAGE
+    !forcedConflict.ok && forcedConflict.error === SETTINGS_CONFLICT_MESSAGE,
+    forcedConflict.ok
+      ? "patch succeeded unexpectedly"
+      : forcedConflict.error !== SETTINGS_CONFLICT_MESSAGE
+        ? `got ${forcedConflict.error}`
+        : ""
   );
 }
 
