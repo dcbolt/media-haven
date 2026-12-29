@@ -19,7 +19,10 @@ import ApiForm from "../api-form";
 import AudioBand from "./audio-band";
 import ClimateBand from "./climate-band";
 import FleetGrid from "./fleet-grid";
+import { loadRokuActivitySummaryForHost, loadUsageSummaryForHost } from "@/lib/dunes-usage-events";
+import { loadRokuStatusForHost } from "@/lib/dunes-roku-status";
 import MetricsBand from "./metrics-band";
+import RokuStatusBand from "./roku-status-band";
 import { isOnline } from "./fleet-utils";
 
 async function loadProperties(): Promise<{ id: string; name: string }[]> {
@@ -37,12 +40,16 @@ export default async function TvManagementPage({
   if (!(await isHostAuthenticated())) redirect("/host/login");
 
   const { ok, err } = await searchParams;
-  const [devices, properties, pairProfile, nodeControlEnabled] =
+  const db = supabaseAdmin();
+  const [devices, properties, pairProfile, nodeControlEnabled, rokuRows, usage, rokuActivity] =
     await Promise.all([
       listTvDevices(),
       loadProperties(),
       loadPairProfile(),
       isHostNodeControlEnabled(),
+      db ? loadRokuStatusForHost(db) : Promise.resolve(null),
+      db ? loadUsageSummaryForHost(db) : Promise.resolve(null),
+      db ? loadRokuActivitySummaryForHost(db) : Promise.resolve(null),
     ]);
   const live = Boolean(supabaseAdmin());
   const quietNow = isSonosQuietHours(new Date());
@@ -111,6 +118,7 @@ export default async function TvManagementPage({
             { href: "#screens", label: "Screens" },
             { href: "#audio", label: "Audio" },
             { href: "#climate", label: "Climate" },
+            { href: "#roku", label: "Roku" },
             { href: "#metrics", label: "Metrics" },
           ].map((t) => (
             <Link
@@ -228,7 +236,10 @@ export default async function TvManagementPage({
           <div className="mt-10">
             <ClimateBand />
           </div>
-          <MetricsBand />
+          <RokuStatusBand rows={rokuRows} />
+          <div className="mt-10">
+            <MetricsBand usage={usage} rokuActivity={rokuActivity} />
+          </div>
         </>
       )}
 

@@ -9,6 +9,8 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { portalBaseUrl } from "@/lib/tokens";
 import { familyLabel, listTvDevices } from "@/lib/tv";
 import ApiForm from "./api-form";
+import { loadPoolTelemetryByHouse } from "@/lib/dunes-pool-telemetry";
+import DunesPoolPanel from "./dunes-pool-panel";
 import StormPanel from "./storm-panel";
 
 interface ReservationRow {
@@ -122,7 +124,8 @@ export default async function HostDashboard({
   if (!(await isHostAuthenticated())) redirect("/host/login");
 
   const { minted, tv, sync, syncerr, renamed } = await searchParams;
-  const [{ rows, live }, properties, fleet, takeover, intel, scans, scanSeries] =
+  const db = supabaseAdmin();
+  const [{ rows, live }, properties, fleet, takeover, intel, scans, scanSeries, poolByHouse] =
     await Promise.all([
       loadReservations(),
       loadProperties(),
@@ -131,6 +134,7 @@ export default async function HostDashboard({
       loadDashboardIntel(),
       loadScanStats(),
       loadScanSeries(),
+      db ? loadPoolTelemetryByHouse(db) : Promise.resolve(null),
     ]);
   const base = portalBaseUrl();
 
@@ -192,6 +196,8 @@ export default async function HostDashboard({
       {/* Day-at-a-glance intel (host 2026-07-24): units, tonight's
           occupancy, arrivals/departures, flags from the Guesty sync, and a
           two-week availability strip that clicks through to the calendar. */}
+      {live && <DunesPoolPanel poolByHouse={poolByHouse} />}
+
       {intel && (
         <>
           <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">

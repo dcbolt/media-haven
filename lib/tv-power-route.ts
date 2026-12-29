@@ -74,7 +74,7 @@ export async function runTvPowerRoute(
   if (result === "schema") {
     return {
       status: 503,
-      body: { error: "power columns not migrated (apply 0029)" },
+      body: { error: "power columns not migrated (apply 0031)" },
     };
   }
   if (result === "error") {

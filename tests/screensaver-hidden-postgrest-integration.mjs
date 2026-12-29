@@ -150,6 +150,63 @@ function execPg(sql) {
   }
 }
 
+/** After migration 0024: atomic version++ for CAS conflict test (not valid in init.sql). */
+function ensureBumpOrgVersionFunction() {
+  execPg(`
+create or replace function bump_org_version(p_id uuid)
+returns void
+language sql
+as $$
+  update orgs set version = version + 1 where id = p_id;
+$$;
+grant execute on function bump_org_version(uuid) to anon;
+NOTIFY pgrst, 'reload schema';
+`);
+}
+
+const COMPOSE_DB_EXEC = [
+  "compose",
+  "-f",
+  "tests/postgrest/docker-compose.yml",
+  "exec",
+  "-T",
+  "db",
+];
+
+/** Atomic version++ via bump_org_version() (see tests/postgrest/init.sql). */
+function startOrgVersionHammer(client, orgId) {
+  let stop = false;
+  const bump = async () => {
+    while (!stop) {
+      await client.rpc("bump_org_version", { p_id: orgId });
+    }
+  };
+  const loops = Promise.all(
+    Array.from({ length: 6 }, () => bump().catch(() => undefined))
+  );
+  return {
+    stop: () => {
+      stop = true;
+    },
+    loop: loops,
+  };
+}
+
+async function waitForVersionDrift(readRow, minDelta, timeoutMs) {
+  const start = Date.now();
+  const base = (await readRow()).version ?? 0;
+  while (Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 15));
+    const now = (await readRow()).version ?? 0;
+    if (now - base >= minDelta) return true;
+  }
+  return false;
+}
+
+async function stopOrgVersionHammer(handle) {
+  handle?.stop?.();
+}
+
 const client = db();
 resetOrgSettingsVersionProbeForTests();
 const ready = await waitReady(client);
@@ -169,6 +226,8 @@ if (PHASE === "fallback") {
     console.log("FAIL  version phase requires 0024 applied to CI database");
     process.exit(1);
   }
+  ensureBumpOrgVersionFunction();
+  await new Promise((r) => setTimeout(r, 750));
 }
 
 if (PHASE === "fallback") {
@@ -349,27 +408,36 @@ check(
 {
   await resetProdLikeSettings();
   invalidateOrgSettingsReadCache(ORG);
-  execPg(`update orgs set version = 0 where id = '${ORG}'`);
-  let stopHammer = false;
-  const hammer = (async () => {
-    while (!stopHammer) {
-      execPg(`update orgs set version = version + 1 where id = '${ORG}'`);
-      await new Promise((r) => setTimeout(r, 0));
+  const conflictUrl = `https://lh3.googleusercontent.com/d/conflict-${Date.now()}=w3840`;
+  const hammerProc = startOrgVersionHammer(client, ORG);
+  let hammerReady = false;
+  let forcedConflict = { ok: true, error: "patch not run" };
+  try {
+    hammerReady = await waitForVersionDrift(() => readOrgRow(), 8, 10_000);
+    if (!hammerReady) {
+      forcedConflict = { ok: true, error: "version hammer did not advance column" };
+    } else {
+      forcedConflict = await patchHidden(
+        ORG,
+        (c) => (c.includes(conflictUrl) ? c : [...c, conflictUrl]),
+        client
+      );
     }
-  })();
-  const forcedConflict = await patchHidden(
-    ORG,
-    (c) =>
-      c.includes("https://lh3.googleusercontent.com/d/conflict=w3840")
-        ? c
-        : [...c, "https://lh3.googleusercontent.com/d/conflict=w3840"],
-    client
-  );
-  stopHammer = true;
-  await hammer;
+  } finally {
+    await stopOrgVersionHammer(hammerProc);
+  }
   check(
     "stale version returns conflict after retries",
-    !forcedConflict.ok && forcedConflict.error === SETTINGS_CONFLICT_MESSAGE
+    hammerReady &&
+      !forcedConflict.ok &&
+      forcedConflict.error === SETTINGS_CONFLICT_MESSAGE,
+    !hammerReady
+      ? "version hammer did not advance column"
+      : forcedConflict.ok
+        ? "patch succeeded unexpectedly"
+        : forcedConflict.error !== SETTINGS_CONFLICT_MESSAGE
+          ? `got ${forcedConflict.error}`
+          : ""
   );
 }
 

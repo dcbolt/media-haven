@@ -71,6 +71,6 @@ media-haven on the node.
 
 ## Database
 
-Requires migration `0029_tv_devices_power_state.sql` applied on Supabase before
+Requires migration `0031_tv_devices_power_state.sql` applied on Supabase before
 reports persist. Until then the API returns `503` with
-`power columns not migrated (apply 0029)`.
+`power columns not migrated (apply 0031)`.

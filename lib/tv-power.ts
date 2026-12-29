@@ -1,4 +1,4 @@
-/** Allowed values stored in tv_devices.power_state (migration 0029). */
+/** Allowed values stored in tv_devices.power_state (migration 0031). */
 export const TV_POWER_STATES = ["on", "standby", "unknown"] as const;
 export type TvPowerState = (typeof TV_POWER_STATES)[number];
 

@@ -31,6 +31,8 @@ import {
  */
 
 export interface GuestView {
+  /** Opaque reservation UUID for analytics only — never shown to guests. */
+  stayId: string | null;
   guestFirstName: string;
   checkIn: string;
   checkOut: string;
@@ -158,6 +160,7 @@ export async function resolveGuestToken(token: string): Promise<GuestView | null
     const checkOut = DEMO_VIEW_BASE.checkOut;
     return {
       ...DEMO_VIEW_BASE,
+      stayId: null,
       checkIn,
       checkOut,
       lastNight: isLastNight(checkOut),
@@ -175,7 +178,7 @@ export async function resolveGuestToken(token: string): Promise<GuestView | null
     .select(
       `expires_at,
        reservations (
-         guest_first_name, check_in, check_out,
+         id, guest_first_name, check_in, check_out,
          properties (
            id, guesty_id, name, hero_image_url, logo_url, wifi_ssid, wifi_password,
            house_rules, local_guide, emergency_info, settings, latitude, longitude
@@ -224,6 +227,7 @@ export async function resolveGuestToken(token: string): Promise<GuestView | null
   }
 
   return {
+    stayId: String(reservation.id ?? "") || null,
     guestFirstName: reservation.guest_first_name ?? "Guest",
     checkIn,
     checkOut,

@@ -1,108 +1,160 @@
-const QR_ROWS = [
+import type { RokuActivitySummary, UsageSummary } from "@/lib/dunes-usage-events";
+
+const QR_ROWS_SAMPLE = [
   { code: "book", property: "Turtle", placement: "Living TV", scans: 4 },
   { code: "story", property: "Shell", placement: "Living TV", scans: 3 },
-  { code: "portal", property: "Turtle", placement: "Rec room", scans: 2 },
-  { code: "extend", property: "Shell", placement: "Bedroom 1", scans: 1 },
-  { code: "Wi-Fi QR", property: "—", placement: "—", scans: "untracked" },
 ];
 
-const APP_ROWS = [
-  { tv: "Turtle living", signage: "11.2 h", streaming: "4.1 h", hdmi: "0.0 h" },
-  { tv: "Turtle rec", signage: "9.8 h", streaming: "1.2 h", hdmi: "0.0 h" },
-  { tv: "Shell living", signage: "6.4 h", streaming: "3.0 h", hdmi: "0.4 h" },
-  { tv: "Bedrooms (7)", signage: "0.6 h", streaming: "5.5 h", hdmi: "0.0 h" },
-];
+type MetricsBandProps = {
+  usage: UsageSummary | null;
+  rokuActivity: RokuActivitySummary[] | null;
+};
 
-const HEALTH_ROWS = [
-  { signal: "Screens stale now", value: "from fleet KPIs" },
-  {
-    signal: "QR by TV / property / day",
-    value: "Sample data — pending 0025/0026",
-  },
-  {
-    signal: "Signage slide impressions",
-    value: "Sample data — pending fleet metrics",
-  },
-  { signal: "Sonos cap re-applied", value: "node agent" },
-  { signal: "Climate time-in-range", value: "HomeKit agent" },
-];
+export default function MetricsBand({ usage, rokuActivity }: MetricsBandProps) {
+  const liveUsage = usage !== null;
+  const liveRoku = rokuActivity !== null;
 
-export default function MetricsBand() {
   return (
     <section id="metrics" className="scroll-mt-6">
       <header className="mb-3">
         <h2 className="text-lg font-bold text-ocean-700">Metrics</h2>
         <p className="text-sm text-ocean-900/55">
-          <span className="font-semibold text-ocean-700">Sample data</span> —
-          layout preview only until migrations 0025/0026 and fleet metrics sync.
+          {liveUsage || liveRoku ? (
+            <>
+              Live <span className="font-semibold">/go</span> scans,{" "}
+              <span className="font-semibold">/welcome</span> opens, and Roku
+              state-change history (zero guest PII).
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-ocean-700">Pending migration</span>{" "}
+              — sample layout below until usage tables land.
+            </>
+          )}
         </p>
       </header>
       <div className="grid gap-3 lg:grid-cols-3">
         <article className="rounded-2xl bg-white p-4 shadow-md ring-1 ring-black/5">
           <h3 className="text-sm font-bold text-ocean-800">
-            QR scans · last 7 days (sample)
+            /go scans · last 7 days
           </h3>
-          <table className="mt-2 w-full text-sm">
-            <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-ocean-900/45">
-                <th className="py-1">Code</th>
-                <th className="py-1">Property</th>
-                <th className="py-1">Placement</th>
-                <th className="py-1">Scans</th>
-              </tr>
-            </thead>
-            <tbody>
-              {QR_ROWS.map((row) => (
-                <tr key={row.code} className="border-t border-sand-100">
-                  <td className="py-1.5">{row.code}</td>
-                  <td className="py-1.5">{row.property}</td>
-                  <td className="py-1.5">{row.placement}</td>
-                  <td className="py-1.5">{row.scans}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {liveUsage ? (
+            <>
+              <p className="mt-1 text-xs text-ocean-900/45">
+                Total {usage.goScanTotal7d} redirects counted (slug only).
+              </p>
+              <table className="mt-2 w-full text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] uppercase tracking-wide text-ocean-900/45">
+                    <th className="py-1">Slug</th>
+                    <th className="py-1">Scans</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usage.goScanBySlug.length === 0 ? (
+                    <tr>
+                      <td colSpan={2} className="py-2 text-ocean-900/45">
+                        No scans yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    usage.goScanBySlug.map((row) => (
+                      <tr key={row.slug} className="border-t border-sand-100">
+                        <td className="py-1.5 font-mono text-xs">{row.slug}</td>
+                        <td className="py-1.5">{row.count}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </>
+          ) : (
+            <table className="mt-2 w-full text-sm">
+              <tbody>
+                {QR_ROWS_SAMPLE.map((row) => (
+                  <tr key={row.code} className="border-t border-sand-100">
+                    <td className="py-1.5">{row.code}</td>
+                    <td className="py-1.5">{row.scans}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </article>
         <article className="rounded-2xl bg-white p-4 shadow-md ring-1 ring-black/5">
           <h3 className="text-sm font-bold text-ocean-800">
-            App &amp; input minutes (sample)
+            /welcome opens · Roku activity
           </h3>
-          <p className="mt-1 text-xs text-ocean-900/45">
-            Needs TV logger r1.1 timers on the node.
-          </p>
-          <table className="mt-2 w-full text-sm">
-            <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-ocean-900/45">
-                <th className="py-1">TV</th>
-                <th className="py-1">Signage</th>
-                <th className="py-1">Streaming</th>
-                <th className="py-1">HDMI</th>
-              </tr>
-            </thead>
-            <tbody>
-              {APP_ROWS.map((row) => (
-                <tr key={row.tv} className="border-t border-sand-100">
-                  <td className="py-1.5">{row.tv}</td>
-                  <td className="py-1.5">{row.signage}</td>
-                  <td className="py-1.5">{row.streaming}</td>
-                  <td className="py-1.5">{row.hdmi}</td>
+          {liveUsage ? (
+            <dl className="mt-2 space-y-2 text-sm">
+              <div className="flex justify-between border-b border-sand-100 pb-2">
+                <dt className="text-ocean-900/65">Welcome opens (7d)</dt>
+                <dd className="font-semibold text-ocean-800">
+                  {usage.welcomeOpen7d}
+                </dd>
+              </div>
+              <div className="flex justify-between border-b border-sand-100 pb-2">
+                <dt className="text-ocean-900/65">Welcome opens (30d)</dt>
+                <dd className="font-semibold text-ocean-800">
+                  {usage.welcomeOpen30d}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-ocean-900/45">Sample — pending SQL.</p>
+          )}
+          {liveRoku && (
+            <table className="mt-3 w-full text-sm">
+              <thead>
+                <tr className="text-left text-[11px] uppercase tracking-wide text-ocean-900/45">
+                  <th className="py-1">Device</th>
+                  <th className="py-1">Changes (7d)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rokuActivity.length === 0 ? (
+                  <tr>
+                    <td colSpan={2} className="py-2 text-ocean-900/45">
+                      No history yet.
+                    </td>
+                  </tr>
+                ) : (
+                  rokuActivity.slice(0, 8).map((row) => (
+                    <tr
+                      key={`${row.house}-${row.device_key}`}
+                      className="border-t border-sand-100"
+                    >
+                      <td className="py-1.5">
+                        {row.house} · {row.room}
+                      </td>
+                      <td className="py-1.5">{row.snapshot_count_7d}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          )}
         </article>
         <article className="rounded-2xl bg-white p-4 shadow-md ring-1 ring-black/5">
           <h3 className="text-sm font-bold text-ocean-800">Health &amp; clamps</h3>
           <table className="mt-2 w-full text-sm">
             <tbody>
-              {HEALTH_ROWS.map((row) => (
-                <tr key={row.signal} className="border-t border-sand-100">
-                  <td className="py-1.5 text-ocean-900/70">{row.signal}</td>
-                  <td className="py-1.5 font-medium text-ocean-800">
-                    {row.value}
-                  </td>
-                </tr>
-              ))}
+              <tr className="border-t border-sand-100">
+                <td className="py-1.5 text-ocean-900/70">Usage events table</td>
+                <td className="py-1.5 font-medium text-ocean-800">
+                  {liveUsage ? "live" : "pending"}
+                </td>
+              </tr>
+              <tr className="border-t border-sand-100">
+                <td className="py-1.5 text-ocean-900/70">Roku history</td>
+                <td className="py-1.5 font-medium text-ocean-800">
+                  {liveRoku ? "live" : "pending"}
+                </td>
+              </tr>
+              <tr className="border-t border-sand-100">
+                <td className="py-1.5 text-ocean-900/70">Sonos cap re-applied</td>
+                <td className="py-1.5 font-medium text-ocean-800">node agent</td>
+              </tr>
             </tbody>
           </table>
         </article>

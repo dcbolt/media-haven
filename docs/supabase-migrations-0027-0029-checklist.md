@@ -1,24 +1,27 @@
-# Pending Supabase migrations 0027–0029 (Devin)
+# Pending Supabase migrations 0027, 0028, and 0031 (Devin)
 
 **CR-MH-2026-12-22-01 · Phase B**  
-**Production today:** through **0024** (`0024_orgs_settings_version.sql`) only.  
+**Production today:** through **0030** (`0030_dunes_roku_pool_usage.sql` from PR #198)
+is live; **`0029_fk_indexes_tv_poll.sql`** may also already be applied.  
+**This checklist’s pending items:** **0027**, **0028**, and **0031** only.  
 **Do not apply via agent/MCP** — review SQL here, apply manually in Supabase SQL
-editor (or CLI) before **Thu 2026-12-24**.
+editor (or CLI).
 
 Optional **0025** / **0026** (QR analytics, PR #185) are **not** in this bundle;
 apply them first if you want attribution before **0027**.
 
-## Apply order
+## Apply order (this checklist)
 
 | Order | File | Depends on |
 |------:|------|------------|
 | 1 | `supabase/migrations/0027_tv_state_secret.sql` | 0024 (0026 optional) |
 | 2 | `supabase/migrations/0028_host_device_action_audit.sql` | 0015 `app_config` |
-| 3 | `supabase/migrations/0029_tv_devices_power_state.sql` | 0003 `tv_devices` |
+| 3 | `supabase/migrations/0031_tv_devices_power_state.sql` | 0003 `tv_devices` |
 
-**Note:** `supabase/migrations/0030_fk_indexes_tv_poll.sql` is a separate
-performance bundle (renumbered from an earlier 0029 draft). Apply after 0029 if
-desired; not required for power reporting.
+**Already on tip / prod (do not renumber or re-apply from this PR):**
+
+- `supabase/migrations/0029_fk_indexes_tv_poll.sql`
+- `supabase/migrations/0030_dunes_roku_pool_usage.sql`
 
 ---
 
@@ -83,7 +86,7 @@ drop table if exists host_device_action_audit;
 
 ---
 
-## 0029 — `supabase/migrations/0029_tv_devices_power_state.sql`
+## 0031 — `supabase/migrations/0031_tv_devices_power_state.sql`
 
 **What it does**
 
@@ -120,11 +123,11 @@ alter table tv_devices
 **Pairs with code**
 
 - `POST /api/tv/power` (node bearer `NODE_AGENT_TOKEN_SHA256`).
-- Host "Powered off" UI: PR **#188** (`rea/tv-powered-off-phase-a`) after 0029 + deploy.
+- Host "Powered off" UI: PR **#188** (`rea/tv-powered-off-phase-a`) after **0031** + deploy.
 
 ---
 
-## After apply
+## After 0027 / 0028 / 0031 apply
 
 1. Set `NODE_AGENT_TOKEN_SHA256` on Vercel (hash of node bearer).
 2. Smoke: node `scripts/tv-power-report-from-file.mjs` with a test file → `200`
